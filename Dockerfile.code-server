@@ -3,55 +3,18 @@ FROM codercom/code-server:latest
 
 USER root
 
-# Install All Major Programming Language Runtimes, Compilers & Developer Tools
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    python3 \
-    python3-pip \
-    python3-venv \
-    python-is-python3 \
-    nodejs \
-    npm \
-    gcc \
-    g++ \
-    gdb \
-    clang \
-    make \
-    cmake \
-    build-essential \
-    default-jdk-headless \
-    golang-go \
-    rustc \
-    cargo \
-    php-cli \
-    ruby \
-    r-base \
-    perl \
-    lua5.4 \
-    sqlite3 \
-    zsh \
-    git \
-    curl \
-    wget \
-    zip \
-    unzip \
-    htop \
-    ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install global TypeScript, TS-Node, Yarn
-RUN npm install -g typescript ts-node yarn
+# Expose code-server's bundled Node.js runtime on PATH without slow apt-get downloads
+RUN ln -sf /usr/lib/code-server/lib/node /usr/local/bin/node
 
 USER coder
 
 # Pre-install essential VS Code Extensions for instant one-click execution & Live Preview
 RUN code-server --install-extension formulahendry.code-runner || true \
-    && code-server --install-extension ms-vscode.live-server || true \
     && code-server --install-extension ritwickdey.liveserver || true \
-    && code-server --install-extension esbenp.prettier-vscode || true \
-    && code-server --install-extension ms-python.python || true
+    && code-server --install-extension esbenp.prettier-vscode || true
 
 # Pre-configure User settings.json for instant tab-close confirmation & clean startup
-RUN mkdir -p /home/coder/.local/share/code-server/User /home/coder/.config/code-server/User \
+RUN mkdir -p /home/coder/users /home/coder/.local/share/code-server/User /home/coder/.config/code-server/User \
     && echo '{\n\
   "window.confirmBeforeClose": "always",\n\
   "files.hotExit": "off",\n\

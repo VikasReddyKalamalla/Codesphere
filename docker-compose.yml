@@ -8,7 +8,7 @@ services:
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-rootpassword}
       MONGO_INITDB_DATABASE: codesphere
     ports:
-      - "${MONGO_PORT:-27017}:27017"
+      - "${MONGO_PORT:-27019}:27017"
     volumes:
       - mongodb_data:/data/db
       - mongodb_config:/data/configdb
@@ -53,10 +53,12 @@ services:
       JUDGE0_API_KEY: ${JUDGE0_API_KEY:-}
       JUDGE0_HOST: ${JUDGE0_HOST:-judge0-ce.p.rapidapi.com}
       CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000}
+      CODE_SERVER_CONTAINER: ${CODE_SERVER_CONTAINER:-codesphere-code-server}
+      CODE_SERVER_PORT: ${CODE_SERVER_PORT:-8107}
       LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
-      - "5001:5001"
+      - "${SERVER_PORT:-5001}:5001"
     depends_on:
       mongodb:
         condition: service_healthy
@@ -66,6 +68,7 @@ services:
       - ./server:/app
       - /app/node_modules
       - server_uploads:/app/uploads
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - codesphere-network
     healthcheck:
@@ -85,10 +88,14 @@ services:
     environment:
       VITE_API_BASE_URL: http://localhost:5001/api
       VITE_SOCKET_URL: http://localhost:5001
+      VITE_PROXY_API_TARGET: http://server:5001
+      VITE_PROXY_CODEX_TARGET: http://host.docker.internal:4000
       VITE_APP_NAME: CodeSphere
       VITE_ENVIRONMENT: ${NODE_ENV:-development}
     ports:
-      - "5173:5173"
+      - "${CLIENT_PORT:-5173}:5173"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./client:/app
       - /app/node_modules
@@ -118,6 +125,21 @@ services:
     profiles:
       - production  # Only start with: docker-compose --profile production up
 
+  # VS Code Web (code-server) Sandbox Container
+  code-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.code-server
+    container_name: codesphere-code-server
+    command: ["--auth", "none", "--bind-addr", "0.0.0.0:8080"]
+    ports:
+      - "${CODE_SERVER_PORT:-8107}:8080"
+    volumes:
+      - code_server_users:/home/coder/users
+    networks:
+      - codesphere-network
+    restart: unless-stopped
+
 volumes:
   mongodb_data:
     driver: local
@@ -126,6 +148,8 @@ volumes:
   redis_data:
     driver: local
   server_uploads:
+    driver: local
+  code_server_users:
     driver: local
 
 networks:

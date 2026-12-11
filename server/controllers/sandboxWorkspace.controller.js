@@ -2,7 +2,7 @@ const path = require('path');
 const fs   = require('fs');
 const net  = require('net');
 const http = require('http');
-const { exec } = require('child_process');
+const { spawn } = require('child_process');
 
 const { syncDbToDisk, syncDiskToDb } = require('../utils/workspaceSync');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
@@ -10,14 +10,40 @@ const asyncHandler = require('../utils/asyncHandler');
 const SandboxProject = require('../models/SandboxProject');
 const UserSandboxWorkspace = require('../models/UserSandboxWorkspace');
 
+const CODE_SERVER_CONTAINER = process.env.CODE_SERVER_CONTAINER || 'codesphere-code-server';
+const CODE_SERVER_PORT = Number(process.env.CODE_SERVER_PORT) || 8107;
+
 /**
- * Helper to execute docker exec commands inside container 8aaeaec7c507
+ * Helper to execute a shell script via stdin inside the code-server container.
+ * Piping via stdin avoids outer shell quoting/escaping bugs with HTML/JS/CSS heredocs.
  */
 const execInContainer = (cmd) => {
   return new Promise((resolve) => {
-    exec(`docker exec 8aaeaec7c507 sh -c "${cmd}"`, (err, stdout, stderr) => {
-      resolve({ err, stdout, stderr });
+    const child = spawn('docker', ['exec', '-i', CODE_SERVER_CONTAINER, 'sh'], {
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
+
+    let stdout = '';
+    let stderr = '';
+
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+
+    child.on('error', (err) => {
+      resolve({ err, code: 1, stdout, stderr: stderr || err.message });
+    });
+
+    child.on('close', (code) => {
+      const err = code === 0 ? null : new Error(stderr.trim() || `docker exec exited with code ${code}`);
+      resolve({ err, code, stdout, stderr });
+    });
+
+    child.stdin.write(cmd);
+    child.stdin.end();
   });
 };
 
@@ -84,7 +110,7 @@ const initWorkspace = asyncHandler(async (req, res) => {
   // Strictly isolated container storage path per-user & per-workspace
   const userWorkspacesDir = `/home/coder/users/user_${userFolderId}/workspaces`;
   const isolatedContainerPath = `${userWorkspacesDir}/${workspaceName}`;
-  const iframeUrl = `http://localhost:8107/?folder=${isolatedContainerPath}`;
+  const iframeUrl = `http://localhost:${CODE_SERVER_PORT}/?folder=${isolatedContainerPath}`;
 
   // Persist workspace metadata in MongoDB UserSandboxWorkspace collection
   if (req.user && req.user._id) {
@@ -607,16 +633,30 @@ EOF
     fi
   `;
 
-  if (repoUrl && repoUrl.startsWith('http')) {
-    await execInContainer(`if [ ! -d "${isolatedContainerPath}/.git" ]; then git clone ${repoUrl} ${isolatedContainerPath}; fi && ${setupCmd}`);
+  let execResult;
+  if (repoUrl && /^https?:\/\/[^\s'"]+$/.test(repoUrl.trim())) {
+    const safeRepoUrl = repoUrl.trim();
+    execResult = await execInContainer(
+      `if [ ! -d "${isolatedContainerPath}/.git" ]; then git clone -- '${safeRepoUrl}' "${isolatedContainerPath}"; fi\n${setupCmd}`
+    );
   } else {
-    await execInContainer(setupCmd);
+    execResult = await execInContainer(setupCmd);
+  }
+
+  if (execResult.err) {
+    console.error('[sandboxWorkspace] Failed to initialize container workspace:', execResult.stderr || execResult.err.message);
+    return errorResponse(
+      res,
+      503,
+      `VS Code sandbox container (${CODE_SERVER_CONTAINER}) is unavailable or failed to initialize workspace.`,
+      execResult.stderr || execResult.err.message
+    );
   }
 
   return successResponse(res, 200, 'Isolated per-user VS Code workspace active', {
     iframeUrl,
     folderPath: isolatedContainerPath,
-    port: 8107,
+    port: CODE_SERVER_PORT,
   });
 });
 

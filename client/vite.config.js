@@ -7,6 +7,9 @@ import { dirname, resolve } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+const proxyApiTarget = process.env.VITE_PROXY_API_TARGET || 'http://127.0.0.1:5001';
+const proxyCodexTarget = process.env.VITE_PROXY_CODEX_TARGET || 'http://localhost:4000';
+
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
@@ -20,46 +23,46 @@ export default defineConfig({
     },
     proxy: {
       '/collab': {
-        target: 'http://localhost:4000',
+        target: proxyCodexTarget,
         ws: true,
         changeOrigin: true,
       },
       '/api/ai': {
-        target: 'http://localhost:4000',
+        target: proxyCodexTarget,
         changeOrigin: true,
       },
       '/api/execute': {
-        target: 'http://localhost:4000',
+        target: proxyCodexTarget,
         changeOrigin: true,
       },
       '/api/proxy': {
-        target: 'http://localhost:4000',
+        target: proxyCodexTarget,
         changeOrigin: true,
       },
       '/api/git-proxy': {
-        target: 'http://localhost:4000',
+        target: proxyCodexTarget,
         changeOrigin: true,
       },
       '/workspace-proxy': {
-        target: 'http://127.0.0.1:5001',
+        target: proxyApiTarget,
         ws: true,
         changeOrigin: true,
       },
       '/vscode-web': {
-        target: 'http://127.0.0.1:5001',
+        target: proxyApiTarget,
         ws: true,
         changeOrigin: true,
       },
       '/api': {
-        target: 'http://127.0.0.1:5001',
+        target: proxyApiTarget,
         changeOrigin: true,
       },
       '/uploads': {
-        target: 'http://127.0.0.1:5001',
+        target: proxyApiTarget,
         changeOrigin: true,
       },
       '/preview': {
-        target: 'http://127.0.0.1:5001',
+        target: proxyApiTarget,
         changeOrigin: true,
       },
     },

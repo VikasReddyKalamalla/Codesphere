@@ -3,8 +3,8 @@ FROM node:20-alpine
 # Set working directory
 WORKDIR /app
 
-# Install dependencies for building
-RUN apk add --no-cache python3 make g++
+# Install dependencies for building and Docker CLI for sandbox exec
+RUN apk add --no-cache python3 make g++ docker-cli
 
 # Copy package files
 COPY package*.json ./

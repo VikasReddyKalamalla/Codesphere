@@ -343,6 +343,19 @@ export const SandboxProject = () => {
       }
     } catch {}
 
+    // Open tab synchronously during user click so browsers do not block it after await
+    const studioTab = window.open('', '_blank');
+    if (studioTab) {
+      try {
+        studioTab.document.title = `Preparing ${finalWsName} — CodeSphere Studio`;
+        studioTab.document.body.innerHTML =
+          '<div style="background:#0B0F17;color:#e2e8f0;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;flex-direction:column;gap:12px;">' +
+          '<div style="font-size:18px;font-weight:700;color:#04AA6D;">Preparing VS Code Web Studio...</div>' +
+          `<div style="font-size:13px;color:#94a3b8;">Initializing workspace ${finalWsName.replace(/[<>&"']/g, '')}</div>` +
+          '</div>';
+      } catch {}
+    }
+
     setWorkspaceModalOpen(false);
     setSelectedProblem(null);
     const toastId = toast.loading(`Preparing VS Code workspace "${finalWsName}"...`);
@@ -355,11 +368,18 @@ export const SandboxProject = () => {
         icon: '🚀',
         style: { background: '#0B0F17', color: '#04AA6D', border: '1px solid #04AA6D' }
       });
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-    } catch {
-      const targetUrl = `http://localhost:8107/?folder=/home/coder/users/${userId}/workspaces/${finalWsName}`;
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
-      toast.dismiss(toastId);
+      if (studioTab && !studioTab.closed) {
+        studioTab.opener = null;
+        studioTab.location.replace(targetUrl);
+      } else {
+        window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      }
+    } catch (err) {
+      if (studioTab && !studioTab.closed) {
+        studioTab.close();
+      }
+      const errMsg = err?.response?.data?.message || 'VS Code sandbox container is unavailable. Please try again.';
+      toast.error(errMsg, { id: toastId });
     }
   };
 
