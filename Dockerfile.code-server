@@ -3,8 +3,56 @@ FROM codercom/code-server:latest
 
 USER root
 
-# Expose code-server's bundled Node.js runtime on PATH without slow apt-get downloads
-RUN ln -sf /usr/lib/code-server/lib/node /usr/local/bin/node
+ENV DEBIAN_FRONTEND=noninteractive \
+    PIP_BREAK_SYSTEM_PACKAGES=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    PYTHONUNBUFFERED=1
+
+# Install compilers, runtimes, package managers, and application build tools
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    wget \
+    git \
+    unzip \
+    zip \
+    jq \
+    procps \
+    pkg-config \
+    sqlite3 \
+    build-essential \
+    cmake \
+    gdb \
+    python3 \
+    python3-pip \
+    python3-venv \
+    python3-dev \
+    nodejs \
+    npm \
+    default-jdk-headless \
+    golang-go \
+    rustc \
+    cargo \
+    php-cli \
+    ruby \
+    lua5.4 \
+    r-base-core \
+    && ln -sf /usr/bin/python3 /usr/local/bin/python \
+    && ln -sf /usr/bin/pip3 /usr/local/bin/pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Global Node/TypeScript tooling + essential Python libraries for instant app execution
+RUN npm install -g typescript@^5.8 ts-node tsx nodemon \
+    && npm cache clean --force \
+    && pip3 install --no-cache-dir \
+        requests \
+        flask \
+        fastapi \
+        uvicorn \
+        pytest \
+        python-dotenv \
+        numpy \
+        beautifulsoup4
 
 USER coder
 
@@ -26,7 +74,7 @@ RUN mkdir -p /home/coder/users /home/coder/.local/share/code-server/User /home/c
   "code-runner.executorMap": {\n\
     "python": "python -u",\n\
     "javascript": "node",\n\
-    "typescript": "ts-node",\n\
+    "typescript": "tsx",\n\
     "c": "cd $dir && gcc $fileName -o $fileNameWithoutExt && ./$fileNameWithoutExt",\n\
     "cpp": "cd $dir && g++ $fileName -o $fileNameWithoutExt && ./$fileNameWithoutExt",\n\
     "java": "cd $dir && javac $fileName && java $fileNameWithoutExt",\n\
