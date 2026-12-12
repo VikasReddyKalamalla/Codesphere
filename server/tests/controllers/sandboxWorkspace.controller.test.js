@@ -1,5 +1,6 @@
 const request = require('supertest');
 const { EventEmitter } = require('events');
+const axios = require('axios');
 
 const mockSpawn = jest.fn();
 jest.mock('child_process', () => {
@@ -22,11 +23,11 @@ jest.mock('../../models/SandboxProject', () => ({
   findById: jest.fn(() => ({
     lean: jest.fn().mockResolvedValue({
       _id: '507f1f77bcf86cd799439012',
-      title: 'E-Commerce Cart Challenge',
-      category: 'Frontend',
-      pitch: 'Build a reactive shopping cart.',
-      points: 250,
-      technologyStack: ['HTML5', 'CSS3', 'JavaScript'],
+      title: 'Build a REST API with Node.js & Express',
+      category: 'Backend & APIs',
+      pitch: 'Construct a REST API server.',
+      points: 300,
+      technologyStack: ['Node.js', 'Express', 'MongoDB', 'JWT'],
     }),
   })),
 }));
@@ -36,7 +37,6 @@ jest.mock('../../models/UserSandboxWorkspace', () => ({
   find: jest.fn(() => ({ sort: jest.fn().mockResolvedValue([]) })),
 }));
 
-const SandboxProject = require('../../models/SandboxProject');
 const app = require('../../app');
 
 const createMockSpawnProc = (exitCode, stderrMsg = '') => {
@@ -56,58 +56,45 @@ const createMockSpawnProc = (exitCode, stderrMsg = '') => {
 };
 
 describe('Sandbox Workspace Controller', () => {
+  const origPublicUrl = process.env.CODE_SERVER_PUBLIC_URL;
+  const origApiUrl = process.env.CODE_SERVER_API_URL;
+
   afterEach(() => {
     mockSpawn.mockReset();
+    jest.restoreAllMocks();
+    if (origPublicUrl === undefined) delete process.env.CODE_SERVER_PUBLIC_URL;
+    else process.env.CODE_SERVER_PUBLIC_URL = origPublicUrl;
+    if (origApiUrl === undefined) delete process.env.CODE_SERVER_API_URL;
+    else process.env.CODE_SERVER_API_URL = origApiUrl;
   });
 
-  it('falls back to cloud-ide mode with starterFiles when Docker code-server is unavailable', async () => {
-    mockSpawn.mockImplementation(() => createMockSpawnProc(1, 'docker: not found'));
+  it('initializes workspace on remote Render code-server via HTTP gateway when CODE_SERVER_PUBLIC_URL is set', async () => {
+    process.env.CODE_SERVER_PUBLIC_URL = 'https://codesphere-code-server.onrender.com';
+    const postSpy = jest.spyOn(axios, 'post').mockResolvedValue({
+      data: {
+        ok: true,
+        folderPath: '/home/coder/users/user_507f1f77bcf86cd799439011/workspaces/REMOTE-REST-WS',
+      },
+    });
 
     const res = await request(app)
       .post('/api/sandbox/507f1f77bcf86cd799439012/workspace/init')
-      .send({ workspaceName: 'TEST-CLOUD-WS' });
+      .send({ workspaceName: 'REMOTE-REST-WS' });
 
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
-    expect(res.body.data.mode).toBe('cloud-ide');
-    expect(res.body.data.workspaceName).toBe('TEST-CLOUD-WS');
-    expect(res.body.data.redirectUrl).toContain('/?sandboxWorkspace=TEST-CLOUD-WS');
-    expect(Array.isArray(res.body.data.starterFiles)).toBe(true);
-    expect(res.body.data.starterFiles.map((f) => f.name)).toEqual([
-      'index.html',
-      'script.js',
-      'styles.css',
-      'README.md',
-    ]);
+    expect(res.body.data.mode).toBe('code-server');
+    expect(res.body.data.iframeUrl).toBe(
+      'https://codesphere-code-server.onrender.com/?folder=/home/coder/users/user_507f1f77bcf86cd799439011/workspaces/REMOTE-REST-WS'
+    );
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    const [, sentPayload] = postSpy.mock.calls[0];
+    expect(sentPayload.starterFiles.map((f) => f.name)).toEqual(['server.js', 'package.json', 'README.md']);
   });
 
-  it('generates Node.js REST API starter files for backend challenges instead of shopping cart HTML', async () => {
-    SandboxProject.findById.mockImplementationOnce(() => ({
-      lean: jest.fn().mockResolvedValue({
-        _id: '507f1f77bcf86cd799439013',
-        title: 'Build a REST API with Node.js & Express',
-        category: 'Backend & APIs',
-        pitch: 'Construct a REST API server.',
-        points: 300,
-        technologyStack: ['Node.js', 'Express', 'MongoDB', 'JWT'],
-      }),
-    }));
-    mockSpawn.mockImplementation(() => createMockSpawnProc(1, 'docker: not found'));
-
-    const res = await request(app)
-      .post('/api/sandbox/507f1f77bcf86cd799439013/workspace/init')
-      .send({ workspaceName: 'REST-API-WS' });
-
-    expect(res.status).toBe(200);
-    expect(res.body.data.starterFiles.map((f) => f.name)).toEqual([
-      'server.js',
-      'package.json',
-      'README.md',
-    ]);
-    expect(res.body.data.starterFiles[0].content).toContain('handleRequest');
-  });
-
-  it('returns code-server mode and iframeUrl when Docker code-server succeeds', async () => {
+  it('returns code-server mode and localhost iframeUrl when local Docker code-server succeeds', async () => {
+    delete process.env.CODE_SERVER_PUBLIC_URL;
+    delete process.env.CODE_SERVER_API_URL;
     mockSpawn.mockImplementation(() => createMockSpawnProc(0));
 
     const res = await request(app)
@@ -117,6 +104,21 @@ describe('Sandbox Workspace Controller', () => {
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.mode).toBe('code-server');
+    expect(res.body.data.iframeUrl).toContain('http://localhost:8107/?folder=');
     expect(res.body.data.iframeUrl).toContain('TEST-DOCKER-WS');
+  });
+
+  it('returns 503 without redirecting to /codex when neither remote nor local code-server is available', async () => {
+    delete process.env.CODE_SERVER_PUBLIC_URL;
+    delete process.env.CODE_SERVER_API_URL;
+    mockSpawn.mockImplementation(() => createMockSpawnProc(1, 'docker: not found'));
+
+    const res = await request(app)
+      .post('/api/sandbox/507f1f77bcf86cd799439012/workspace/init')
+      .send({ workspaceName: 'MISSING-WS' });
+
+    expect(res.status).toBe(503);
+    expect(res.body.success).toBe(false);
+    expect(res.body.message).toMatch(/VS Code Web container is unavailable/i);
   });
 });

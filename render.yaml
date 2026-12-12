@@ -1,0 +1,53 @@
+services:
+  # 1. VS Code Web (code-server + multi-language workspace gateway)
+  - type: web
+    name: codesphere-code-server
+    runtime: docker
+    dockerfilePath: ./Dockerfile.code-server
+    healthCheckPath: /__workspace/health
+    envVars:
+      - key: CODE_SERVER_SECRET
+        generateValue: true
+
+  # 2. CodeSphere Express + Socket.IO Backend API
+  - type: web
+    name: codesphere-api
+    runtime: node
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CODE_SERVER_PUBLIC_URL
+        fromService:
+          type: web
+          name: codesphere-code-server
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: CODE_SERVER_SECRET
+        fromService:
+          type: web
+          name: codesphere-code-server
+          envVarKey: CODE_SERVER_SECRET
+
+  # 3. CodeSphere React Frontend (Static Site with SPA rewrite)
+  - type: web
+    name: codesphere-frontend
+    runtime: static
+    rootDir: client
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        sync: false
+      - key: VITE_SOCKET_URL
+        sync: false

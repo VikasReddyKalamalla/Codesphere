@@ -3,6 +3,7 @@ const fs   = require('fs');
 const net  = require('net');
 const http = require('http');
 const { spawn } = require('child_process');
+const axios = require('axios');
 
 const { syncDbToDisk, syncDiskToDb } = require('../utils/workspaceSync');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
@@ -894,7 +895,48 @@ const initWorkspace = asyncHandler(async (req, res) => {
   const starterFiles = buildStarterFiles({ projTitle, projCategory, projPitch, projPoints, projTech });
   const entryFileName = starterFiles[0]?.name || 'index.html';
 
-  // Single-pass atomic setup script (<50ms execution time, strict isolation)
+  // 1. Remote code-server gateway mode (e.g. Render Docker service deployed from Dockerfile.code-server)
+  const remoteControlBase = (process.env.CODE_SERVER_API_URL || process.env.CODE_SERVER_PUBLIC_URL || '')
+    .trim()
+    .replace(/\/$/, '');
+
+  if (remoteControlBase) {
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      if (process.env.CODE_SERVER_SECRET) {
+        headers['x-sandbox-secret'] = process.env.CODE_SERVER_SECRET;
+      }
+      const remoteRes = await axios.post(
+        `${remoteControlBase}/__workspace/init`,
+        {
+          userFolderId,
+          workspaceName,
+          repoUrl: repoUrl && /^https?:\/\/[^\s'"]+$/.test(repoUrl.trim()) ? repoUrl.trim() : '',
+          starterFiles,
+        },
+        { headers, timeout: 25000 }
+      );
+      if (remoteRes.data?.ok) {
+        return successResponse(res, 200, 'Isolated per-user VS Code workspace active', {
+          mode: 'code-server',
+          workspaceName,
+          iframeUrl,
+          folderPath: remoteRes.data.folderPath || isolatedContainerPath,
+          port: CODE_SERVER_PORT,
+        });
+      }
+    } catch (remoteErr) {
+      const remoteMsg = remoteErr.response?.data?.message || remoteErr.message;
+      console.error('[sandboxWorkspace] Remote code-server init failed:', remoteMsg);
+      return errorResponse(
+        res,
+        503,
+        `VS Code Web container (${remoteControlBase}) is starting up or unreachable: ${remoteMsg}`
+      );
+    }
+  }
+
+  // 2. Local Docker Compose code-server mode
   const fileWrites = starterFiles
     .map((f) => `cat << 'CODESPHERE_EOF' > "${isolatedContainerPath}/${f.name}"\n${f.content}\nCODESPHERE_EOF`)
     .join('\n');
@@ -927,33 +969,13 @@ ${fileWrites}
     });
   }
 
-  // Cloud / Render fallback when Docker/code-server container is unavailable:
-  // Persist starter files on server disk and launch the built-in browser Cloud Studio (/codex).
-  console.warn(
-    `[sandboxWorkspace] Docker code-server unavailable (${execResult.stderr || execResult.err.message}). Falling back to Cloud Studio IDE.`
+  console.error('[sandboxWorkspace] VS Code container unavailable:', execResult.stderr || execResult.err.message);
+  return errorResponse(
+    res,
+    503,
+    'VS Code Web container is unavailable. Deploy Dockerfile.code-server and set CODE_SERVER_PUBLIC_URL on your backend service, or start local Docker code-server.',
+    execResult.stderr || execResult.err.message
   );
-  try {
-    const localDiskPath = path.join(__dirname, '../uploads/workspaces', `user_${userFolderId}`, workspaceName);
-    fs.mkdirSync(localDiskPath, { recursive: true });
-    for (const file of starterFiles) {
-      const targetFile = path.join(localDiskPath, file.name);
-      if (!fs.existsSync(targetFile)) {
-        fs.writeFileSync(targetFile, file.content, 'utf8');
-      }
-    }
-  } catch (diskErr) {
-    console.warn('[sandboxWorkspace] Disk persistence warning:', diskErr.message);
-  }
-
-  return successResponse(res, 200, 'Cloud Web Studio workspace active', {
-    mode: 'cloud-ide',
-    workspaceName,
-    projectId: String(projectId),
-    projectTitle: projTitle,
-    folderPath: `/workspaces/${workspaceName}`,
-    redirectUrl: `/?sandboxWorkspace=${encodeURIComponent(workspaceName)}`,
-    starterFiles,
-  });
 });
 
 /**

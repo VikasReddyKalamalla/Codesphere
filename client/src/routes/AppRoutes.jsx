@@ -1,6 +1,6 @@
 import React from 'react';
 import lazy from '@utils/lazyWithRetry.js';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import ROUTES from './RouteConstants.js';
 import LoadingRoute from './LoadingRoute.jsx';
 import RouteGuard from './RouteGuard.jsx';
@@ -146,13 +146,6 @@ const W = ({ children }) => <LoadingRoute>{children}</LoadingRoute>;
 
 const AppRoutes = () => {
   const { isAuthenticated, user } = useAuth();
-  const location = useLocation();
-  const searchParams = new URLSearchParams(location.search);
-
-  // Allow new-tab launches via "/?sandboxWorkspace=..." (avoids 404 on static hosts without SPA rewrites)
-  if (searchParams.get('sandboxWorkspace') && location.pathname !== ROUTES.CODEX) {
-    return <Navigate to={`${ROUTES.CODEX}${location.search}`} replace />;
-  }
 
   return (
     <Routes>

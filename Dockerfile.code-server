@@ -49,3 +49,8 @@ RUN mkdir -p /home/coder/users /home/coder/.local/share/code-server/User /home/c
 }' > /home/coder/.local/share/code-server/User/settings.json \
     && cp /home/coder/.local/share/code-server/User/settings.json /home/coder/.config/code-server/User/settings.json \
     && echo '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>CodeSphere Live Server</title><script>if (window.location.pathname === "/proxy/5500/" || window.location.pathname === "/proxy/5500" || window.location.pathname === "/") { window.location.replace("/proxy/5500/python/index.html"); }</script></head><body><h2>Redirecting to HTML Preview...</h2><script>window.location.replace("/proxy/5500/python/index.html");</script></body></html>' > /home/coder/index.html
+
+COPY --chown=coder:coder code-server-gateway.js /home/coder/code-server-gateway.js
+
+ENTRYPOINT []
+CMD ["node", "/home/coder/code-server-gateway.js"]
