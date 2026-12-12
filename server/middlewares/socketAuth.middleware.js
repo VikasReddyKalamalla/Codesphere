@@ -31,6 +31,12 @@ const socketAuth = async (socket, next) => {
     const secret = process.env.JWT_SECRET || 'your_super_secret_jwt_key_change_in_production';
     const decoded = jwt.verify(token, secret);
 
+    const mongoose = require('mongoose');
+    if (mongoose.connection.readyState !== 1) {
+      socket.user = { _id: 'guest_' + socket.id, fullName: 'Guest User', role: 'guest' };
+      return next();
+    }
+
     const user = await User.findById(decoded.id).select('-password');
     if (!user) {
       socket.user = { _id: 'guest_' + socket.id, fullName: 'Guest User', role: 'guest' };

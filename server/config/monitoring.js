@@ -82,6 +82,8 @@ const initDatadog = () => {
 const getHealthStatus = async (db) => {
   try {
     const dbStatus = db?.connection?.readyState === 1 ? 'connected' : 'disconnected';
+    const connectDB = require('./db');
+    const databaseError = dbStatus === 'disconnected' ? connectDB.getLastError?.() || null : null;
     const uptime = process.uptime();
     const memory = process.memoryUsage();
 
@@ -90,6 +92,7 @@ const getHealthStatus = async (db) => {
       timestamp: new Date().toISOString(),
       uptime: Math.floor(uptime),
       database: dbStatus,
+      ...(databaseError ? { databaseError } : {}),
       memory: {
         heapUsed: Math.round(memory.heapUsed / 1024 / 1024) + ' MB',
         heapTotal: Math.round(memory.heapTotal / 1024 / 1024) + ' MB',

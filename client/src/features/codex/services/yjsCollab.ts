@@ -54,6 +54,8 @@ export class YjsWorkspaceCollab {
   private textObserver: ((event: Y.YTextEvent) => void) | null = null;
   private currentBoundFileKey: string | null = null;
   private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 3;
 
   constructor(customRoomId?: string, user?: CollabUser) {
     // Read initial room from URL query param if present
@@ -73,6 +75,47 @@ export class YjsWorkspaceCollab {
     };
 
     this.doc = new Y.Doc();
+    this.attachDocUpdateListener();
+
+    // Only auto-connect on mount if an explicit ?room= collaboration link was opened
+    if (urlRoom) {
+      this.connect();
+    }
+  }
+
+  private attachDocUpdateListener() {
+    this.doc.on('update', (update: Uint8Array, origin: unknown) => {
+      if (origin !== 'remote' && this.ws && this.ws.readyState === WebSocket.OPEN) {
+        const base64 = btoa(String.fromCharCode(...update));
+        this.ws.send(JSON.stringify({ type: 'update', update: base64 }));
+      }
+    });
+  }
+
+  private resolveWebSocketUrl(): string | null {
+    if (typeof window === 'undefined') return null;
+
+    const configuredBase = import.meta.env.VITE_CODEX_WS_URL;
+    if (configuredBase) {
+      const normalized = configuredBase.replace(/\/$/, '').replace(/^http/, 'ws');
+      return `${normalized}/collab?room=${encodeURIComponent(this.roomId)}`;
+    }
+
+    const hostname = window.location.hostname;
+    const isLocalHost = hostname === 'localhost' || hostname === '127.0.0.1';
+    if (!isLocalHost) {
+      return null;
+    }
+
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${protocol}//${window.location.host}/collab?room=${encodeURIComponent(this.roomId)}`;
+  }
+
+  public connect() {
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+    this.reconnectAttempts = 0;
     this.initWebSocket();
   }
 
@@ -91,6 +134,7 @@ export class YjsWorkspaceCollab {
     }
     this.doc.destroy();
     this.doc = new Y.Doc();
+    this.attachDocUpdateListener();
 
     // Update browser URL without reload for seamless sharing
     if (typeof window !== 'undefined' && window.history?.pushState) {
@@ -99,7 +143,7 @@ export class YjsWorkspaceCollab {
       window.history.pushState({}, '', url.toString());
     }
 
-    this.initWebSocket();
+    this.connect();
   }
 
   public setUserProfile(name: string, color?: string) {
@@ -119,17 +163,19 @@ export class YjsWorkspaceCollab {
       this.reconnectTimeout = null;
     }
 
-    this.setStatus('connecting');
+    const wsUrl = this.resolveWebSocketUrl();
+    if (!wsUrl) {
+      this.setStatus('disconnected');
+      return;
+    }
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    // In dev environment Vite proxies /collab to port 4000. Fallback directly to 4000 if needed.
-    const host = window.location.host;
-    const wsUrl = `${protocol}//${host}/collab?room=${encodeURIComponent(this.roomId)}`;
+    this.setStatus('connecting');
 
     try {
       this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
+        this.reconnectAttempts = 0;
         this.setStatus('connected');
         // Announce join
         this.sendAwareness({
@@ -161,23 +207,18 @@ export class YjsWorkspaceCollab {
 
       this.ws.onclose = () => {
         this.setStatus('disconnected');
-        // Auto-reconnect after 3 seconds
-        this.reconnectTimeout = setTimeout(() => {
-          this.initWebSocket();
-        }, 3000);
+        if (this.reconnectAttempts < this.maxReconnectAttempts) {
+          this.reconnectAttempts += 1;
+          const delay = Math.min(3000 * this.reconnectAttempts, 10000);
+          this.reconnectTimeout = setTimeout(() => {
+            this.initWebSocket();
+          }, delay);
+        }
       };
 
       this.ws.onerror = () => {
         this.setStatus('disconnected');
       };
-
-      // Broadcast local document changes to other connected clients
-      this.doc.on('update', (update, origin) => {
-        if (origin !== 'remote' && this.ws && this.ws.readyState === WebSocket.OPEN) {
-          const base64 = btoa(String.fromCharCode(...update));
-          this.ws.send(JSON.stringify({ type: 'update', update: base64 }));
-        }
-      });
     } catch {
       this.setStatus('disconnected');
     }
@@ -199,6 +240,7 @@ export class YjsWorkspaceCollab {
   }
 
   public onStateChange(listener: CollabStateListener): () => void {
+    this.connect();
     this.stateListeners.add(listener);
     listener(this.status, this.peerCount, this.roomId);
     return () => {

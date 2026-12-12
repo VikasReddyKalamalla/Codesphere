@@ -4,6 +4,10 @@ let inFlightConnect = null;
 let reconnectTimer = null;
 let listenersAttached = false;
 let onConnectedHook = null;
+let lastConnectError = null;
+
+const sanitizeErrorMessage = (msg) =>
+  String(msg || '').replace(/mongodb(\+srv)?:\/\/[^@\s]+@/gi, 'mongodb$1://***@');
 
 const getCandidateUris = () => {
   const isProduction = process.env.NODE_ENV === 'production';
@@ -84,9 +88,11 @@ const connectDB = async () => {
           readPreference: 'primaryPreferred',
         });
         console.log(`✓ MongoDB Connected: ${conn.connection.host} | DB Name: ${conn.connection.name}`);
+        lastConnectError = null;
         return conn;
       } catch (error) {
-        console.warn(`MongoDB connection attempt failed (${isAtlas ? 'Atlas Remote' : isLocal ? uri : 'Remote URI'}): ${error.message}`);
+        lastConnectError = sanitizeErrorMessage(error.message);
+        console.warn(`MongoDB connection attempt failed (${isAtlas ? 'Atlas Remote' : isLocal ? uri : 'Remote URI'}): ${lastConnectError}`);
       }
     }
 
@@ -136,6 +142,8 @@ connectDB.startAutoReconnect = (onConnected, intervalMs = 10000) => {
     reconnectTimer.unref();
   }
 };
+
+connectDB.getLastError = () => lastConnectError;
 
 module.exports = connectDB;
 

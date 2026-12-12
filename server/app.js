@@ -246,10 +246,12 @@ app.use('/api', async (req, res, next) => {
     return next();
   }
 
+  const dbErr = connectDB.getLastError?.();
   return res.status(503).json({
     success: false,
-    message:
-      'Database connection unavailable. Please verify MONGO_URI and MongoDB Atlas Network Access (allow 0.0.0.0/0).',
+    message: dbErr
+      ? `Database connection unavailable (${dbErr}). Please verify MONGO_URI and MongoDB Atlas Network Access (allow 0.0.0.0/0).`
+      : 'Database connection unavailable. Please verify MONGO_URI and MongoDB Atlas Network Access (allow 0.0.0.0/0).',
   });
 });
 
