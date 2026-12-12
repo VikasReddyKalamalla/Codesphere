@@ -11,9 +11,13 @@ if (!fs.existsSync(logDir)) {
 const getTimestamp = () => new Date().toISOString();
 
 const writeToFile = (level, message) => {
-  const logFile = path.join(logDir, `${new Date().toISOString().slice(0, 10)}.log`);
-  const entry = `[${getTimestamp()}] [${level}] ${message}\n`;
-  fs.appendFileSync(logFile, entry);
+  try {
+    const logFile = path.join(logDir, `${new Date().toISOString().slice(0, 10)}.log`);
+    const entry = `[${getTimestamp()}] [${level}] ${message}\n`;
+    fs.appendFileSync(logFile, entry);
+  } catch {
+    // Ignore file-logging errors on read-only or ephemeral filesystems
+  }
 };
 
 const isProd = process.env.NODE_ENV === 'production';

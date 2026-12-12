@@ -59,7 +59,7 @@ let stats = {
  */
 const get = async (key) => {
   try {
-    if (!redisClient) return null;
+    if (!redisClient || !redisClient.isOpen) return null;
     const value = await redisClient.get(key);
     if (value) {
       stats.hits++;
@@ -79,7 +79,7 @@ const get = async (key) => {
  */
 const set = async (key, value, ttl = 3600) => {
   try {
-    if (!redisClient) return false;
+    if (!redisClient || !redisClient.isOpen) return false;
     await redisClient.setEx(key, ttl, JSON.stringify(value));
     stats.sets++;
     return true;
@@ -94,7 +94,7 @@ const set = async (key, value, ttl = 3600) => {
  */
 const del = async (key) => {
   try {
-    if (!redisClient) return false;
+    if (!redisClient || !redisClient.isOpen) return false;
     await redisClient.del(key);
     stats.deletes++;
     return true;
@@ -186,7 +186,7 @@ const getOrSetWithLock = async (key, fetchFn, ttl = 3600) => {
  */
 const clear = async () => {
   try {
-    if (!redisClient) return false;
+    if (!redisClient || !redisClient.isOpen) return false;
     await redisClient.flushAll();
     logger.info('Cache cleared');
     return true;

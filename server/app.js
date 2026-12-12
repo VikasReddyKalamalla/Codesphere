@@ -74,6 +74,9 @@ const errorMiddleware = require('./middlewares/error.middleware');
 
 const app = express();
 
+// Trust Render / reverse-proxy X-Forwarded-For headers for rate limiting & IP resolution
+app.set('trust proxy', 1);
+
 // ─── PRODUCTION CORS CONFIGURATION ───────────────────────────────────────
 
 // Read allowed frontend URLs from Render environment variables.
@@ -219,6 +222,36 @@ app.use(
     staticOptions
   )
 );
+
+// ─── DATABASE READINESS GUARD ────────────────────────────────────────────
+// Fail fast with 503 instead of letting Mongoose buffer queries for 10000ms
+const mongoose = require('mongoose');
+const connectDB = require('./config/db');
+
+app.use('/api', async (req, res, next) => {
+  if (
+    process.env.NODE_ENV === 'test' ||
+    req.path === '/swagger-spec' ||
+    req.path === '/health'
+  ) {
+    return next();
+  }
+
+  if (mongoose.connection.readyState === 1) {
+    return next();
+  }
+
+  const ready = await connectDB.ensureConnected(4000);
+  if (ready) {
+    return next();
+  }
+
+  return res.status(503).json({
+    success: false,
+    message:
+      'Database connection unavailable. Please verify MONGO_URI and MongoDB Atlas Network Access (allow 0.0.0.0/0).',
+  });
+});
 
 // ─── API ROUTES ─────────────────────────────────────────────────────────
 

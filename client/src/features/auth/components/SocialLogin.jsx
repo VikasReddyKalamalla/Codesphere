@@ -56,7 +56,7 @@ export const SocialLogin = () => {
         });
       })
       .catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleGoogleSignIn = async () => {
     setLoading(true);

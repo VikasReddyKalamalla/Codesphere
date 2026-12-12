@@ -21,15 +21,30 @@ attachWsProxy(server);
 initBackupCron();
 
 // Connect to MongoDB & Start HTTP server
-connectDB().then(() => {
-  const { createIndexes } = require('./config/indexes');
-  createIndexes().catch((err) => console.error('Failed to create database indexes:', err));
+const startServer = async () => {
+  const runPostConnectTasks = async () => {
+    const { createIndexes } = require('./config/indexes');
+    await createIndexes().catch((err) => console.error('Failed to create database indexes:', err.message));
+  };
+
+  let conn = null;
+  try {
+    conn = await connectDB();
+    if (conn) {
+      await runPostConnectTasks();
+    } else {
+      console.warn('MongoDB unavailable at startup — starting server with automatic background reconnect');
+    }
+  } catch (err) {
+    console.warn('MongoDB startup warning — starting server with automatic background reconnect:', err.message);
+  }
+
+  connectDB.startAutoReconnect(runPostConnectTasks);
+
   server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on port ${PORT} [Admin MFA & Automated Backups Active]`);
+    const mode = conn ? 'Admin MFA & Automated Backups Active' : 'Waiting for MongoDB Reconnect';
+    console.log(`Server running on port ${PORT} [${mode}]`);
   });
-}).catch((err) => {
-  console.warn('MongoDB unavailable — starting server on fallback:', err.message);
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on port ${PORT} [Fallback Mode]`);
-  });
-});
+};
+
+startServer();

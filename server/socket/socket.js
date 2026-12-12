@@ -36,12 +36,24 @@ const initSocket = (server) => {
   });
 
   // Attach Redis Adapter for horizontal scaling if REDIS_URL present
-  if (process.env.REDIS_URL || process.env.REDIS_HOST) {
+  const configuredRedisUrl = process.env.REDIS_URL && !process.env.REDIS_URL.includes('host:port')
+    ? process.env.REDIS_URL
+    : (process.env.REDIS_HOST ? `redis://${process.env.REDIS_HOST}:6379` : null);
+
+  if (configuredRedisUrl) {
     try {
       const { createAdapter } = require('@socket.io/redis-adapter');
       const { createClient }  = require('redis');
-      const pubClient = createClient({ url: process.env.REDIS_URL || `redis://${process.env.REDIS_HOST || 'localhost'}:6379` });
+      const pubClient = createClient({ url: configuredRedisUrl });
       const subClient = pubClient.duplicate();
+
+      // Prevent unhandled 'error' event crashes when Redis is unreachable
+      pubClient.on('error', (err) => {
+        console.warn('[Socket] Redis pubClient warning:', err.message);
+      });
+      subClient.on('error', (err) => {
+        console.warn('[Socket] Redis subClient warning:', err.message);
+      });
 
       Promise.all([pubClient.connect(), subClient.connect()]).then(() => {
         io.adapter(createAdapter(pubClient, subClient));

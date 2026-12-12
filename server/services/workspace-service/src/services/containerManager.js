@@ -12,12 +12,16 @@ const workspaceRegistry = new Map();
 // Redis Client initialization for state persistence across restarts
 let redisClient = null;
 try {
-  const redis = require('redis');
-  const redisUrl = process.env.REDIS_URL || process.env.UPSTASH_REDIS_URL || 'redis://localhost:6379';
-  if (redisUrl && !redisUrl.includes('host:port')) {
-    redisClient = redis.createClient({ url: redisUrl });
-    redisClient.on('error', () => {});
-    redisClient.connect().catch(() => { redisClient = null; });
+  if (process.env.NODE_ENV !== 'test') {
+    const redis = require('redis');
+    const configuredUrl = [process.env.REDIS_URL, process.env.UPSTASH_REDIS_URL]
+      .find((u) => u && !u.includes('host:port') && !u.includes('password@host'));
+    const redisUrl = configuredUrl || (process.env.NODE_ENV === 'development' ? 'redis://localhost:6379' : null);
+    if (redisUrl) {
+      redisClient = redis.createClient({ url: redisUrl });
+      redisClient.on('error', () => {});
+      redisClient.connect().catch(() => { redisClient = null; });
+    }
   }
 } catch (e) {
   redisClient = null;

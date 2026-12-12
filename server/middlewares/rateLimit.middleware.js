@@ -13,13 +13,12 @@ let redisConnected = false;
 let hasLoggedError = false;
 
 try {
-  // Only connect to Redis when not running tests
-  if (process.env.NODE_ENV !== 'test') {
-    const redisUrl = (process.env.REDIS_URL && !process.env.REDIS_URL.includes('host:port'))
-      ? process.env.REDIS_URL
-      : ((process.env.UPSTASH_REDIS_URL && !process.env.UPSTASH_REDIS_URL.includes('host:port'))
-        ? process.env.UPSTASH_REDIS_URL
-        : 'redis://localhost:6379');
+  const configuredRedisUrl = [process.env.REDIS_URL, process.env.UPSTASH_REDIS_URL]
+    .find((u) => u && !u.includes('host:port') && !u.includes('password@host'));
+
+  // Only connect to Redis when not running tests and (either a URL is configured or in non-production dev)
+  if (process.env.NODE_ENV !== 'test' && (configuredRedisUrl || process.env.NODE_ENV === 'development')) {
+    const redisUrl = configuredRedisUrl || 'redis://localhost:6379';
     
     redisClient = redis.createClient({
       url: redisUrl,
