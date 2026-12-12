@@ -10,6 +10,7 @@ import {
   fetchCoursesAPI, fetchAllProgressAPI, enrollAPI, unenrollAPI
 } from '../services/learningAPI.js';
 import { NATIVE_ROADMAPS } from '../data/nativeRoadmapsData.js';
+import { toAppHref } from '../../../routes/AppRouter.jsx';
 
 /* ── Category styling & icons ───────────────────────────────── */
 const CAT_CONFIG = {
@@ -93,7 +94,7 @@ export const Learning = () => {
   useEffect(() => { loadAll(); }, [loadAll]);
 
   const openPath = (path) => {
-    window.open(`/learning/${path._id}`, '_blank');
+    window.open(toAppHref(`/learning/${path._id}`), '_blank');
   };
 
   const getProg    = (id) => allProgress.find(p => (p.learningPathId?._id || p.learningPathId) === id);
@@ -257,7 +258,7 @@ export const Learning = () => {
         </div>
 
         <button
-          onClick={() => window.open('/dsa', '_blank')}
+          onClick={() => window.open(toAppHref('/dsa'), '_blank')}
           className="px-6 py-3 bg-[#04AA6D] hover:bg-emerald-600 font-bold text-xs text-white rounded-2xl shadow-md transition-all shrink-0 flex items-center gap-2 cursor-pointer border border-emerald-500/30 relative z-10"
         >
           <span>Open DSA Compiler Sandbox ↗</span>

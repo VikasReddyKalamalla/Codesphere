@@ -1,5 +1,6 @@
 import axios from 'axios';
 import API_CONFIG from '@config/api.config.js';
+import { getCurrentRoutePath, toAppHref } from '../routes/AppRouter.jsx';
 
 /**
  * apiClient — pre-configured Axios instance used by every service module.
@@ -45,8 +46,8 @@ apiClient.interceptors.response.use(
         localStorage.removeItem('user');
       } catch (_) {}
       const publicPaths = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/'];
-      if (!publicPaths.includes(window.location.pathname)) {
-        window.location.href = '/login';
+      if (!publicPaths.includes(getCurrentRoutePath())) {
+        window.location.href = toAppHref('/login');
       }
     }
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Provider } from 'react-redux';
-import { BrowserRouter } from 'react-router-dom';
+import AppRouter from '../routes/AppRouter.jsx';
 import { Toaster } from 'react-hot-toast';
 import { HelmetProvider } from 'react-helmet-async';
 import { store } from './store.jsx';
@@ -20,7 +20,7 @@ const Providers = ({ children }) => {
   return (
     <HelmetProvider>
       <Provider store={store}>
-        <BrowserRouter>
+        <AppRouter>
           <ThemeProvider>
             {children}
             <Toaster
@@ -40,7 +40,7 @@ const Providers = ({ children }) => {
               }}
             />
           </ThemeProvider>
-        </BrowserRouter>
+        </AppRouter>
       </Provider>
     </HelmetProvider>
   );

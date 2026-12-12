@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { Info, Code2, ShieldCheck, Heart } from 'lucide-react';
 
 export const AboutSection = () => {
@@ -40,9 +41,9 @@ export const AboutSection = () => {
         <div className="text-xs text-slate-500 dark:text-slate-400 pt-2 flex items-center justify-between">
           <span>© 2026 CodeSphere Inc. All rights reserved.</span>
           <div className="flex gap-4">
-            <a href="#terms" className="hover:text-[#04AA6D]">Terms of Service</a>
-            <a href="#privacy" className="hover:text-[#04AA6D]">Privacy Policy</a>
-            <a href="#licenses" className="hover:text-[#04AA6D]">Open Source Licenses</a>
+            <Link to="/terms" className="hover:text-[#04AA6D]">Terms of Service</Link>
+            <Link to="/privacy" className="hover:text-[#04AA6D]">Privacy Policy</Link>
+            <Link to="/cookies" className="hover:text-[#04AA6D]">Open Source Licenses</Link>
           </div>
         </div>
       </div>

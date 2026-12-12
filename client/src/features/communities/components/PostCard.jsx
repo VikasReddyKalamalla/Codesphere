@@ -5,6 +5,7 @@ import {
   Code, Image, Video, CheckCircle, MoreVertical
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { toAppUrl } from '../../../routes/AppRouter.jsx';
 import { 
   toggleLikePostThunk, 
   toggleBookmarkPostThunk, 
@@ -70,7 +71,7 @@ export const PostCard = ({ post = {}, community = {} }) => {
   };
 
   const handleShare = () => {
-    navigator.clipboard.writeText(`${window.location.origin}/community/${post.communityId}/posts/${post._id}`);
+    navigator.clipboard.writeText(toAppUrl(`/community/${post.communityId}/posts/${post._id}`));
     toast.success('Post link copied to clipboard!');
   };
 
