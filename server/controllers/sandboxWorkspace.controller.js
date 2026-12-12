@@ -48,7 +48,181 @@ const execInContainer = (cmd) => {
 };
 
 // ─── Starter Workspace Template Builder ────────────────────────────────────────
+const buildReadme = (projTitle, projPitch, projTech, runHint) => `# ${projTitle}
+
+Welcome to your **CodeSphere Hands-On Technical Challenge Workspace**!
+
+## Problem Overview
+${projPitch}
+
+### Technology Stack
+${projTech.map(t => `- \`${t}\``).join('\n')}
+
+---
+
+## How to Run
+${runHint}
+`;
+
 const buildStarterFiles = ({ projTitle, projCategory, projPitch, projPoints, projTech }) => {
+  const signature = `${projTitle} ${projCategory} ${projTech.join(' ')}`.toLowerCase();
+
+  // 1. Node.js / Express / REST API / Backend challenges
+  if (/(express|rest\s*api|node\.?js|backend|microservice|jwt)/i.test(signature)) {
+    const serverJs = `// ${projTitle} — Starter REST API Server
+const http = require('http');
+
+const PORT = process.env.PORT || 3000;
+const items = [
+  { id: 1, title: 'Initialize project architecture', status: 'completed' },
+  { id: 2, title: 'Implement authentication & CRUD routes', status: 'in_progress' },
+];
+
+function handleRequest(method, url, body = null) {
+  if (method === 'GET' && url === '/api/health') {
+    return { status: 200, body: { ok: true, service: '${projTitle}' } };
+  }
+  if (method === 'GET' && url === '/api/items') {
+    return { status: 200, body: { count: items.length, items } };
+  }
+  if (method === 'POST' && url === '/api/items') {
+    const created = { id: items.length + 1, ...(body || {}), status: 'pending' };
+    items.push(created);
+    return { status: 201, body: created };
+  }
+  return { status: 404, body: { error: 'Route not found' } };
+}
+
+// Quick self-test when executed directly in sandbox
+console.log('GET /api/health =>', JSON.stringify(handleRequest('GET', '/api/health')));
+console.log('GET /api/items  =>', JSON.stringify(handleRequest('GET', '/api/items')));
+
+if (require.main === module && process.env.START_HTTP_SERVER === 'true') {
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      let parsed = null;
+      try { parsed = raw ? JSON.parse(raw) : null; } catch {}
+      const result = handleRequest(req.method, req.url, parsed);
+      res.writeHead(result.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(result.body));
+    });
+  });
+  server.listen(PORT, () => console.log(\`API server listening on http://localhost:\${PORT}\`));
+}
+
+module.exports = { handleRequest };
+`;
+
+    const packageJson = JSON.stringify({
+      name: projTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'codesphere-api',
+      version: '1.0.0',
+      description: projPitch,
+      main: 'server.js',
+      scripts: {
+        start: 'START_HTTP_SERVER=true node server.js',
+        test: 'node server.js',
+      },
+    }, null, 2);
+
+    const readmeMd = buildReadme(
+      projTitle,
+      projPitch,
+      projTech,
+      '- Click **Run** in the editor (or run `node server.js` in terminal) to execute the route tests.\n- Run `START_HTTP_SERVER=true node server.js` in terminal to start the live HTTP server on port `3000`.'
+    );
+
+    return [
+      { name: 'server.js', path: 'server.js', language: 'javascript', content: serverJs },
+      { name: 'package.json', path: 'package.json', language: 'json', content: packageJson },
+      { name: 'README.md', path: 'README.md', language: 'markdown', content: readmeMd },
+    ];
+  }
+
+  // 2. Python / Data Science / ML challenges
+  if (/(python|flask|fastapi|django|data science|machine learning|\bml\b)/i.test(signature)) {
+    const mainPy = `# ${projTitle} — Starter Python Workspace
+
+def solve(items):
+    """Implement your challenge solution here."""
+    return {
+        "project": "${projTitle}",
+        "processed_count": len(items),
+        "items": items,
+    }
+
+
+if __name__ == "__main__":
+    sample = ["auth", "api", "analytics"]
+    print(solve(sample))
+`;
+    const readmeMd = buildReadme(
+      projTitle,
+      projPitch,
+      projTech,
+      '- Open `main.py` and click **Run** (or execute `python3 main.py` in terminal).'
+    );
+    return [
+      { name: 'main.py', path: 'main.py', language: 'python', content: mainPy },
+      { name: 'README.md', path: 'README.md', language: 'markdown', content: readmeMd },
+    ];
+  }
+
+  // 3. C++ / System Design / LRU Cache challenges
+  if (/(c\+\+|cpp|system design|lru cache)/i.test(signature)) {
+    const mainCpp = `// ${projTitle} — Starter C++ Workspace
+#include <iostream>
+#include <unordered_map>
+#include <list>
+
+int main() {
+    std::cout << "CodeSphere Workspace Ready: ${projTitle}" << std::endl;
+    return 0;
+}
+`;
+    const readmeMd = buildReadme(
+      projTitle,
+      projPitch,
+      projTech,
+      '- Open `main.cpp` and click **Run** (or compile with `g++ -std=c++17 main.cpp -o app && ./app`).'
+    );
+    return [
+      { name: 'main.cpp', path: 'main.cpp', language: 'cpp', content: mainCpp },
+      { name: 'README.md', path: 'README.md', language: 'markdown', content: readmeMd },
+    ];
+  }
+
+  // 4. TypeScript / Vite / Compiler challenges
+  if (/(typescript|vite|\bast\b|compiler)/i.test(signature)) {
+    const indexTs = `// ${projTitle} — Starter TypeScript Workspace
+export function transformSource(code: string): string {
+  return code.replace(/console\\.debug\\([^)]*\\);?/g, '');
+}
+
+const sample = 'const x = 1; console.debug("trace"); console.log(x);';
+console.log('Transformed:', transformSource(sample));
+`;
+    const packageJson = JSON.stringify({
+      name: projTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'codesphere-ts',
+      version: '1.0.0',
+      description: projPitch,
+      main: 'index.ts',
+    }, null, 2);
+    const readmeMd = buildReadme(
+      projTitle,
+      projPitch,
+      projTech,
+      '- Open `index.ts` and click **Run** to test your TypeScript transform logic.'
+    );
+    return [
+      { name: 'index.ts', path: 'index.ts', language: 'typescript', content: indexTs },
+      { name: 'package.json', path: 'package.json', language: 'json', content: packageJson },
+      { name: 'README.md', path: 'README.md', language: 'markdown', content: readmeMd },
+    ];
+  }
+
+  // 5. Frontend / HTML / CSS / JavaScript challenges (default)
   const techBadgesHtml = projTech.map(t => `<span class="tech-tag">${t}</span>`).join('\n          ');
 
   const indexHtml = `<!DOCTYPE html>
@@ -513,30 +687,12 @@ body {
 .toast { background: #1e293b; border: 1px solid var(--primary); color: var(--text-main); padding: 0.75rem 1.25rem; border-radius: 0.75rem; font-weight: 600; font-size: 0.85rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: slideIn 0.3s ease; }
 @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }`;
 
-  const readmeMd = `# ${projTitle}
-
-Welcome to your **CodeSphere Hands-On Technical Challenge Workspace**!
-
-## 🚀 Problem Overview
-${projPitch}
-
-### 🛠️ Technology Stack
-${projTech.map(t => `- \`${t}\``).join('\n')}
-
----
-
-## 📋 Implementation Tasks & Criteria
-1. **Interactive Product Catalog**: Render product items dynamically from JavaScript array objects.
-2. **State Management & Quantity Updates**: Calculate subtotals, item addition, and item deletion dynamically.
-3. **Local Storage Synchronization**: Save cart state into \`localStorage\` so user selections persist across page reloads.
-4. **Promo Code Engine**: Handle promo code \`CODESPHERE\` to grant an instant 20% discount on cart subtotal.
-
----
-
-## 💡 How to Run & Live Preview
-- Open \`index.html\` in VS Code Web Studio.
-- Click **Go Live** or **Live Preview** in the bottom status bar to view the real-time application in your browser.
-- Edit \`script.js\` and \`styles.css\` to complete your challenge solutions!`;
+  const readmeMd = buildReadme(
+    projTitle,
+    projPitch,
+    projTech,
+    '- Open `index.html` in VS Code Web Studio.\n- Click **Go Live** or **Live Preview** in the bottom status bar to view the application in your browser.\n- Edit `script.js` and `styles.css` to complete your challenge solutions!'
+  );
 
   return [
     { name: 'index.html', path: 'index.html', language: 'html', content: indexHtml },
@@ -634,6 +790,7 @@ const initWorkspace = asyncHandler(async (req, res) => {
   }
 
   const starterFiles = buildStarterFiles({ projTitle, projCategory, projPitch, projPoints, projTech });
+  const entryFileName = starterFiles[0]?.name || 'index.html';
 
   // Single-pass atomic setup script (<50ms execution time, strict isolation)
   const fileWrites = starterFiles
@@ -643,7 +800,7 @@ const initWorkspace = asyncHandler(async (req, res) => {
   const setupCmd = `
     rm -rf /home/coder/projects
     mkdir -p "${isolatedContainerPath}"
-    if [ ! -f "${isolatedContainerPath}/index.html" ]; then
+    if [ ! -f "${isolatedContainerPath}/${entryFileName}" ]; then
 ${fileWrites}
     fi
   `;
@@ -692,7 +849,7 @@ ${fileWrites}
     projectId: String(projectId),
     projectTitle: projTitle,
     folderPath: `/workspaces/${workspaceName}`,
-    redirectUrl: `/codex?sandboxWorkspace=${encodeURIComponent(workspaceName)}`,
+    redirectUrl: `/?sandboxWorkspace=${encodeURIComponent(workspaceName)}`,
     starterFiles,
   });
 });

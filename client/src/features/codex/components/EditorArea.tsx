@@ -96,7 +96,8 @@ export const EditorArea: React.FC<EditorAreaProps> = React.memo(({
     const editor = editorInstance || editorRef.current;
     if (!editor || !activeFile) return;
 
-    const fileKey = activeFile.path || activeFile.name || activeFile.id;
+    const rawKey = activeFile.path || activeFile.name || activeFile.id;
+    const fileKey = `${folderName || 'default'}:${rawKey}`;
     workspaceCollab.bindEditor(
       editor,
       fileKey,
@@ -224,7 +225,7 @@ export const EditorArea: React.FC<EditorAreaProps> = React.memo(({
       if (!current) return;
       const text = value ?? '';
       if (text === current.content) return;
-      current.content = text;
+      activeFileRef.current = { ...current, content: text };
 
       // Track live editing authorship for current line
       liveBlameService.recordLineEdit(
@@ -253,7 +254,7 @@ export const EditorArea: React.FC<EditorAreaProps> = React.memo(({
     const cur = activeFileRef.current;
     if (cur && editorRef.current) {
       const val = editorRef.current.getValue();
-      cur.content = val;
+      activeFileRef.current = { ...cur, content: val };
       onUpdateContent(cur.id, val);
     }
     onSaveManual();
@@ -265,7 +266,7 @@ export const EditorArea: React.FC<EditorAreaProps> = React.memo(({
     const cur = activeFileRef.current;
     if (cur && editorRef.current) {
       const val = editorRef.current.getValue();
-      cur.content = val;
+      activeFileRef.current = { ...cur, content: val };
       onUpdateContent(cur.id, val);
     }
     onRunCode();

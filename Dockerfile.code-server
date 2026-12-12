@@ -17,6 +17,7 @@ RUN code-server --install-extension formulahendry.code-runner || true \
 RUN mkdir -p /home/coder/users /home/coder/.local/share/code-server/User /home/coder/.config/code-server/User \
     && echo '{\n\
   "window.confirmBeforeClose": "always",\n\
+  "security.workspace.trust.enabled": false,\n\
   "files.hotExit": "off",\n\
   "workbench.startupEditor": "none",\n\
   "code-runner.runInTerminal": true,\n\

@@ -388,7 +388,7 @@ export const SandboxProject = () => {
           localStorage.setItem('codesphere_workspace_path', payload.folderPath || `/workspaces/${wsName}`);
         } catch {}
 
-        const redirectPath = payload.redirectUrl || `/codex?sandboxWorkspace=${encodeURIComponent(wsName)}`;
+        const redirectPath = payload.redirectUrl || `/?sandboxWorkspace=${encodeURIComponent(wsName)}`;
         const fullRedirectUrl = `${window.location.origin}${redirectPath}`;
 
         toast.success(`Opening Cloud Web Studio for "${wsName}"!`, {

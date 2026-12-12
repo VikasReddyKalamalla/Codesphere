@@ -1,4 +1,74 @@
 import { ExecutionResult } from '../types/codex';
+import API_CONFIG from '@config/api.config.js';
+
+async function tryBackendExecute(
+  language: string,
+  code: string,
+  stdin: string,
+  filename?: string
+): Promise<{ stdout: string; stderr: string; exitCode: number; executionTime?: number; memoryUsed?: string } | null> {
+  if (typeof window === 'undefined') return null;
+
+  const customEndpoint = localStorage.getItem('codesphere_execution_endpoint') || '';
+  const isLocalHost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+
+  // 1. Try local Codex proxy (/api/execute) or explicit custom endpoint
+  if (customEndpoint || isLocalHost) {
+    try {
+      const res = await fetch(customEndpoint || '/api/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ language, code, stdin, filename }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return {
+          stdout: data.stdout || '',
+          stderr: data.stderr || '',
+          exitCode: data.exitCode ?? 0,
+          executionTime: data.executionTime,
+          memoryUsed: data.memoryUsed || 'Codex Engine',
+        };
+      }
+    } catch {
+      // Fall through to primary CodeSphere backend
+    }
+  }
+
+  // 2. Try primary CodeSphere backend (/api/execute/run)
+  try {
+    const token = localStorage.getItem(API_CONFIG.TOKEN_KEY) || localStorage.getItem('codesphere_token');
+    if (token) {
+      const res = await fetch(`${API_CONFIG.BASE_URL}/execute/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ language, code, input: stdin }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        const result = json?.data || json;
+        if (result && (result.output !== undefined || result.error !== undefined || result.stdout !== undefined)) {
+          const stdout = result.stdout ?? result.output ?? '';
+          const stderr = result.stderr ?? result.error ?? '';
+          return {
+            stdout,
+            stderr,
+            exitCode: result.exitCode ?? (stderr ? 1 : 0),
+            executionTime: result.executionTime ? Number(result.executionTime) / 1000 : undefined,
+            memoryUsed: 'CodeSphere Cloud Runner',
+          };
+        }
+      }
+    }
+  } catch {
+    // Fall through to browser worker / Wandbox
+  }
+
+  return null;
+}
 
 let activeWorker: Worker | null = null;
 let activeTimeoutId: ReturnType<typeof setTimeout> | null = null;
@@ -57,8 +127,27 @@ export async function executeCode(
     else if (lowerName.endsWith('.sh') || lowerName.endsWith('.bash')) effectiveLang = 'bash';
   }
 
-  // JavaScript / TypeScript execution via isolated Web Worker
+  // JavaScript / TypeScript execution:
+  // If using Node.js APIs (require/process) or TypeScript syntax, try backend runner first before Web Worker
   if (effectiveLang === 'javascript' || effectiveLang === 'typescript') {
+    const isNodeOrTs =
+      effectiveLang === 'typescript' ||
+      /\brequire\s*\(|module\.exports|process\./.test(sourceCode);
+
+    if (isNodeOrTs) {
+      const backendResult = await tryBackendExecute(effectiveLang, sourceCode, stdin, filename);
+      if (backendResult) {
+        setRunning(false);
+        return {
+          stdout: backendResult.stdout || (backendResult.stderr ? '' : 'Program executed successfully with no output.'),
+          stderr: backendResult.stderr || '',
+          exitCode: backendResult.exitCode,
+          executionTime: backendResult.executionTime ?? parseFloat(((performance.now() - startTime) / 1000).toFixed(3)),
+          memoryUsed: backendResult.memoryUsed || 'Cloud Runner',
+        };
+      }
+    }
+
     return new Promise((resolve) => {
       const isTestEnv = typeof process !== 'undefined' && (process.env?.VITEST || process.env?.NODE_ENV === 'test');
       // Check for Worker support (browsers vs node/vitest environments)
@@ -166,32 +255,20 @@ export async function executeCode(
     });
   }
 
-  // Python execution: first try high-speed native backend execution, then Pyodide Wasm, then safe fallback
+  // Python execution: first try backend execution, then Pyodide Wasm, then safe fallback
   if (effectiveLang === 'python') {
     const isTestEnv = typeof process !== 'undefined' && (process.env?.VITEST || process.env?.NODE_ENV === 'test');
     if (!isTestEnv && typeof window !== 'undefined') {
-      try {
-        const response = await fetch('/api/execute', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ language: 'python', code: sourceCode, stdin, filename }),
-        });
-        if (response.ok) {
-          const data = await response.json();
-          // If native execution succeeded or produced clean output
-          if (!data.stderr || !data.stderr.includes('ENOENT')) {
-            setRunning(false);
-            return {
-              stdout: data.stdout || '',
-              stderr: data.stderr || '',
-              exitCode: data.exitCode ?? 0,
-              executionTime: data.executionTime ?? parseFloat(((performance.now() - startTime) / 1000).toFixed(3)),
-              memoryUsed: data.memoryUsed || 'Python 3 Native',
-            };
-          }
-        }
-      } catch {
-        // Fallback to Pyodide Wasm worker
+      const backendPy = await tryBackendExecute('python', sourceCode, stdin, filename);
+      if (backendPy && (!backendPy.stderr || !backendPy.stderr.includes('ENOENT'))) {
+        setRunning(false);
+        return {
+          stdout: backendPy.stdout || '',
+          stderr: backendPy.stderr || '',
+          exitCode: backendPy.exitCode ?? 0,
+          executionTime: backendPy.executionTime ?? parseFloat(((performance.now() - startTime) / 1000).toFixed(3)),
+          memoryUsed: backendPy.memoryUsed || 'Python 3',
+        };
       }
 
       if (typeof Worker !== 'undefined') {
@@ -345,40 +422,17 @@ export async function executeCode(
     ruby: 'mruby-2.1.2',
   };
 
-  // 1. Check if user configured custom Piston / Judge0 execution endpoint
-  const customEndpoint =
-    typeof window !== 'undefined'
-      ? localStorage.getItem('codesphere_execution_endpoint') || ''
-      : '';
-
-  if (customEndpoint || typeof window !== 'undefined') {
-    try {
-      const endpoint = customEndpoint || '/api/execute';
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          language: effectiveLang,
-          code: sourceCode,
-          stdin,
-          filename,
-        }),
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        setRunning(false);
-        return {
-          stdout: data.stdout || '',
-          stderr: data.stderr || '',
-          exitCode: data.exitCode ?? 0,
-          executionTime: data.executionTime ?? parseFloat(((performance.now() - startTime) / 1000).toFixed(3)),
-          memoryUsed: data.memoryUsed || 'Remote Container',
-        };
-      }
-    } catch {
-      // Backend proxy unavailable, proceed to live Wandbox engine
-    }
+  // 1. Try backend execution (local Codex or primary CodeSphere backend)
+  const backendExec = await tryBackendExecute(effectiveLang, sourceCode, stdin, filename);
+  if (backendExec) {
+    setRunning(false);
+    return {
+      stdout: backendExec.stdout || (backendExec.stderr ? '' : 'Program executed successfully with no output.'),
+      stderr: backendExec.stderr || '',
+      exitCode: backendExec.exitCode,
+      executionTime: backendExec.executionTime ?? parseFloat(((performance.now() - startTime) / 1000).toFixed(3)),
+      memoryUsed: backendExec.memoryUsed || 'Remote Container',
+    };
   }
 
   // 2. Direct Live Wandbox Compiler Engine

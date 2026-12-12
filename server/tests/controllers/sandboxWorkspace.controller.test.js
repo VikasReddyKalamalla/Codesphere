@@ -36,6 +36,7 @@ jest.mock('../../models/UserSandboxWorkspace', () => ({
   find: jest.fn(() => ({ sort: jest.fn().mockResolvedValue([]) })),
 }));
 
+const SandboxProject = require('../../models/SandboxProject');
 const app = require('../../app');
 
 const createMockSpawnProc = (exitCode, stderrMsg = '') => {
@@ -70,7 +71,7 @@ describe('Sandbox Workspace Controller', () => {
     expect(res.body.success).toBe(true);
     expect(res.body.data.mode).toBe('cloud-ide');
     expect(res.body.data.workspaceName).toBe('TEST-CLOUD-WS');
-    expect(res.body.data.redirectUrl).toContain('/codex?sandboxWorkspace=TEST-CLOUD-WS');
+    expect(res.body.data.redirectUrl).toContain('/?sandboxWorkspace=TEST-CLOUD-WS');
     expect(Array.isArray(res.body.data.starterFiles)).toBe(true);
     expect(res.body.data.starterFiles.map((f) => f.name)).toEqual([
       'index.html',
@@ -78,6 +79,32 @@ describe('Sandbox Workspace Controller', () => {
       'styles.css',
       'README.md',
     ]);
+  });
+
+  it('generates Node.js REST API starter files for backend challenges instead of shopping cart HTML', async () => {
+    SandboxProject.findById.mockImplementationOnce(() => ({
+      lean: jest.fn().mockResolvedValue({
+        _id: '507f1f77bcf86cd799439013',
+        title: 'Build a REST API with Node.js & Express',
+        category: 'Backend & APIs',
+        pitch: 'Construct a REST API server.',
+        points: 300,
+        technologyStack: ['Node.js', 'Express', 'MongoDB', 'JWT'],
+      }),
+    }));
+    mockSpawn.mockImplementation(() => createMockSpawnProc(1, 'docker: not found'));
+
+    const res = await request(app)
+      .post('/api/sandbox/507f1f77bcf86cd799439013/workspace/init')
+      .send({ workspaceName: 'REST-API-WS' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.starterFiles.map((f) => f.name)).toEqual([
+      'server.js',
+      'package.json',
+      'README.md',
+    ]);
+    expect(res.body.data.starterFiles[0].content).toContain('handleRequest');
   });
 
   it('returns code-server mode and iframeUrl when Docker code-server succeeds', async () => {
