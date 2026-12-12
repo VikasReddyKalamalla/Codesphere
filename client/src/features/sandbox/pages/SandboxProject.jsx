@@ -430,11 +430,11 @@ export const SandboxProject = () => {
   };
 
   return (
-    <div className="flex flex-col gap-6 w-full max-w-7xl mx-auto font-sans pb-16 text-slate-900 dark:text-slate-100 select-none">
+    <div className="flex flex-col gap-6 w-full font-sans pb-16 text-slate-900 dark:text-slate-100 select-none">
       
       {/* ── Top Header & Platform Statistics Banner ── */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs transition-colors">
-        <div>
+      <div className="flex flex-col xl:flex-row items-start xl:items-center justify-between gap-5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 shadow-xs transition-colors">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase tracking-wider text-[#04AA6D]">
             <Sparkles size={16} />
             <span>CodeSphere Hands-On Challenges</span>
@@ -448,7 +448,7 @@ export const SandboxProject = () => {
         </div>
 
         {/* Action Buttons: Session Manager & Launch VS Code */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           <WorkspaceVoiceBar 
             socket={socket} 
             workspaceId={id || 'sandbox_global'} 
@@ -477,10 +477,10 @@ export const SandboxProject = () => {
       </div>
 
       {/* ── Filter Bar & Search Box ── */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xs transition-colors">
+      <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xs transition-colors">
         
         {/* Category Tabs */}
-        <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl w-full md:w-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl w-full xl:w-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {[
             { key: 'all', label: 'All Problem Statements' },
             { key: 'frontend', label: 'Frontend & UI' },
@@ -503,7 +503,7 @@ export const SandboxProject = () => {
         </div>
 
         {/* Difficulty Filter & Search Input */}
-        <div className="flex items-center gap-3 w-full md:w-auto">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-3 w-full xl:w-auto">
           <select
             value={difficultyFilter}
             onChange={(e) => setDifficultyFilter(e.target.value)}
@@ -516,7 +516,7 @@ export const SandboxProject = () => {
             <option value="expert">Expert</option>
           </select>
 
-          <div className="relative w-full md:w-64">
+          <div className="relative flex-1 sm:w-64">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"

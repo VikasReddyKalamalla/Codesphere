@@ -60,7 +60,6 @@ export default function DashboardLayout() {
 
   const isFullBleed = (
     isCommunityFullBleed ||
-    location.pathname.startsWith('/sandbox') ||
     location.pathname.startsWith('/codex') ||
     location.pathname.startsWith('/workspace') ||
     location.pathname.startsWith('/learning/lesson') ||
