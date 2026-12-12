@@ -47,100 +47,11 @@ const execInContainer = (cmd) => {
   });
 };
 
-// ─── Controller Actions ───────────────────────────────────────────────────────
-
-/**
- * POST /api/sandbox/:id/workspace/init
- *
- * Initializes a strictly per-user, per-project isolated directory inside Docker container:
- * Path: /home/coder/users/user_${userId}/${slug}
- *
- * Prevents any user from ever seeing another user's files.
- */
-/**
- * POST /api/sandbox/:id/workspace/init
- *
- * Initializes a strictly per-user, per-workspace isolated directory inside Docker container:
- * Path: /home/coder/users/user_${userId}/workspaces/${workspaceName}
- *
- * Prevents any user from ever seeing another user's files.
- */
-const initWorkspace = asyncHandler(async (req, res) => {
-  const { id: projectId } = req.params;
-  const repoUrl = req.body?.repoUrl;
-  const customWsName = req.body?.workspaceName;
-
-  // Enforce unique per-user ID or unique session token
-  let userFolderId = 'guest_' + Date.now();
-  if (req.user && req.user._id) {
-    userFolderId = req.user._id.toString();
-  } else if (req.headers['x-session-id']) {
-    userFolderId = req.headers['x-session-id'];
-  }
-
-  // Try fetching project to get clean title slug
-  let projTitle = 'CodeSphere Technical Challenge';
-  let projCategory = 'Web Development';
-  let projPitch = 'Build a high-performance, responsive application with state management and real-time interactive UI components.';
-  let projPoints = 300;
-  let projTech = ['HTML5', 'CSS3', 'JavaScript (ES6+)', 'Local Storage'];
-
-  if (projectId && projectId !== 'blank' && projectId !== 'scratch') {
-    try {
-      const proj = await SandboxProject.findById(projectId).lean();
-      if (proj) {
-        projTitle = proj.title || projTitle;
-        projCategory = proj.category || projCategory;
-        projPitch = proj.pitch || proj.description || projPitch;
-        if (proj.points) projPoints = proj.points;
-        if (proj.technologyStack) {
-          projTech = Array.isArray(proj.technologyStack)
-            ? proj.technologyStack
-            : (typeof proj.technologyStack === 'string' ? proj.technologyStack.split(',').map(s => s.trim()).filter(Boolean) : projTech);
-        }
-      }
-    } catch {}
-  }
-
-  // Determine Workspace Name
-  let workspaceName = customWsName
-    ? customWsName.trim().replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-')
-    : `${projTitle.toUpperCase().replace(/[^A-Z0-9]/g, '-')}-${Date.now().toString().slice(-6)}`;
-
-  // Strictly isolated container storage path per-user & per-workspace
-  const userWorkspacesDir = `/home/coder/users/user_${userFolderId}/workspaces`;
-  const isolatedContainerPath = `${userWorkspacesDir}/${workspaceName}`;
-  const iframeUrl = `http://localhost:${CODE_SERVER_PORT}/?folder=${isolatedContainerPath}`;
-
-  // Persist workspace metadata in MongoDB UserSandboxWorkspace collection
-  if (req.user && req.user._id) {
-    try {
-      await UserSandboxWorkspace.findOneAndUpdate(
-        { userId: req.user._id, projectId: String(projectId), workspaceName },
-        {
-          workspaceName,
-          slug: workspaceName,
-          containerPath: isolatedContainerPath,
-          isActive: true,
-          lastAccessedAt: new Date(),
-        },
-        { upsert: true, new: true }
-      );
-    } catch (dbErr) {
-      console.warn('[UserSandboxWorkspace] MongoDB record save warning:', dbErr.message);
-    }
-  }
-
-
+// ─── Starter Workspace Template Builder ────────────────────────────────────────
+const buildStarterFiles = ({ projTitle, projCategory, projPitch, projPoints, projTech }) => {
   const techBadgesHtml = projTech.map(t => `<span class="tech-tag">${t}</span>`).join('\n          ');
 
-  // Single-pass atomic setup script (<50ms execution time, strict isolation)
-  const setupCmd = `
-    rm -rf /home/coder/projects
-    mkdir -p "${isolatedContainerPath}"
-    if [ ! -f "${isolatedContainerPath}/index.html" ]; then
-      cat << 'EOF' > "${isolatedContainerPath}/index.html"
-<!DOCTYPE html>
+  const indexHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -264,10 +175,9 @@ const initWorkspace = asyncHandler(async (req, res) => {
 
   <script src="script.js"></script>
 </body>
-</html>
-EOF
-      cat << 'EOF' > "${isolatedContainerPath}/script.js"
-// ─── CodeSphere Problem Statement Interactive Application State Engine ───
+</html>`;
+
+  const scriptJs = `// ─── CodeSphere Problem Statement Interactive Application State Engine ───
 
 const PRODUCTS = [
   { id: 1, name: 'Quantum React Framework', price: 149, icon: '⚛️', desc: 'Ultra-fast state management library for modern UIs.' },
@@ -434,10 +344,9 @@ function showToast(message) {
   setTimeout(() => {
     toast.remove();
   }, 3000);
-}
-EOF
-      cat << 'EOF' > "${isolatedContainerPath}/styles.css"
-:root {
+}`;
+
+  const stylesCss = `:root {
   --bg-dark: #0f172a;
   --card-bg: rgba(30, 41, 59, 0.7);
   --border-color: rgba(255, 255, 255, 0.1);
@@ -602,10 +511,9 @@ body {
 
 .toast-container { position: fixed; bottom: 1.5rem; right: 1.5rem; display: flex; flex-direction: column; gap: 0.5rem; z-index: 1000; }
 .toast { background: #1e293b; border: 1px solid var(--primary); color: var(--text-main); padding: 0.75rem 1.25rem; border-radius: 0.75rem; font-weight: 600; font-size: 0.85rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: slideIn 0.3s ease; }
-@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
-EOF
-      cat << 'EOF' > "${isolatedContainerPath}/README.md"
-# ${projTitle}
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }`;
+
+  const readmeMd = `# ${projTitle}
 
 Welcome to your **CodeSphere Hands-On Technical Challenge Workspace**!
 
@@ -628,8 +536,115 @@ ${projTech.map(t => `- \`${t}\``).join('\n')}
 ## 💡 How to Run & Live Preview
 - Open \`index.html\` in VS Code Web Studio.
 - Click **Go Live** or **Live Preview** in the bottom status bar to view the real-time application in your browser.
-- Edit \`script.js\` and \`styles.css\` to complete your challenge solutions!
-EOF
+- Edit \`script.js\` and \`styles.css\` to complete your challenge solutions!`;
+
+  return [
+    { name: 'index.html', path: 'index.html', language: 'html', content: indexHtml },
+    { name: 'script.js', path: 'script.js', language: 'javascript', content: scriptJs },
+    { name: 'styles.css', path: 'styles.css', language: 'css', content: stylesCss },
+    { name: 'README.md', path: 'README.md', language: 'markdown', content: readmeMd },
+  ];
+};
+
+// ─── Controller Actions ───────────────────────────────────────────────────────
+
+/**
+ * POST /api/sandbox/:id/workspace/init
+ *
+ * Initializes a strictly per-user, per-project isolated directory inside Docker container:
+ * Path: /home/coder/users/user_${userId}/${slug}
+ *
+ * Prevents any user from ever seeing another user's files.
+ */
+/**
+ * POST /api/sandbox/:id/workspace/init
+ *
+ * Initializes a strictly per-user, per-workspace isolated directory inside Docker container:
+ * Path: /home/coder/users/user_${userId}/workspaces/${workspaceName}
+ *
+ * Prevents any user from ever seeing another user's files.
+ */
+const initWorkspace = asyncHandler(async (req, res) => {
+  const { id: projectId } = req.params;
+  const repoUrl = req.body?.repoUrl;
+  const customWsName = req.body?.workspaceName;
+
+  // Enforce unique per-user ID or unique session token
+  let userFolderId = 'guest_' + Date.now();
+  if (req.user && req.user._id) {
+    userFolderId = req.user._id.toString();
+  } else if (req.headers['x-session-id']) {
+    userFolderId = req.headers['x-session-id'];
+  }
+
+  // Try fetching project to get clean title slug
+  let projTitle = 'CodeSphere Technical Challenge';
+  let projCategory = 'Web Development';
+  let projPitch = 'Build a high-performance, responsive application with state management and real-time interactive UI components.';
+  let projPoints = 300;
+  let projTech = ['HTML5', 'CSS3', 'JavaScript (ES6+)', 'Local Storage'];
+
+  if (projectId && projectId !== 'blank' && projectId !== 'scratch') {
+    try {
+      const proj = await SandboxProject.findById(projectId).lean();
+      if (proj) {
+        projTitle = proj.title || projTitle;
+        projCategory = proj.category || projCategory;
+        projPitch = proj.pitch || proj.description || projPitch;
+        if (proj.points) projPoints = proj.points;
+        if (proj.technologyStack) {
+          projTech = Array.isArray(proj.technologyStack)
+            ? proj.technologyStack
+            : (typeof proj.technologyStack === 'string' ? proj.technologyStack.split(',').map(s => s.trim()).filter(Boolean) : projTech);
+        }
+      }
+    } catch {}
+  }
+
+  // Determine Workspace Name
+  let workspaceName = customWsName
+    ? customWsName.trim().replace(/[^a-zA-Z0-9_-]/g, '-').replace(/-+/g, '-')
+    : `${projTitle.toUpperCase().replace(/[^A-Z0-9]/g, '-')}-${Date.now().toString().slice(-6)}`;
+
+  // Strictly isolated container storage path per-user & per-workspace
+  const userWorkspacesDir = `/home/coder/users/user_${userFolderId}/workspaces`;
+  const isolatedContainerPath = `${userWorkspacesDir}/${workspaceName}`;
+  const codeServerBaseUrl = process.env.CODE_SERVER_PUBLIC_URL
+    ? process.env.CODE_SERVER_PUBLIC_URL.replace(/\/$/, '')
+    : `http://localhost:${CODE_SERVER_PORT}`;
+  const iframeUrl = `${codeServerBaseUrl}/?folder=${isolatedContainerPath}`;
+
+  // Persist workspace metadata in MongoDB UserSandboxWorkspace collection
+  if (req.user && req.user._id) {
+    try {
+      await UserSandboxWorkspace.findOneAndUpdate(
+        { userId: req.user._id, projectId: String(projectId), workspaceName },
+        {
+          workspaceName,
+          slug: workspaceName,
+          containerPath: isolatedContainerPath,
+          isActive: true,
+          lastAccessedAt: new Date(),
+        },
+        { upsert: true, new: true }
+      );
+    } catch (dbErr) {
+      console.warn('[UserSandboxWorkspace] MongoDB record save warning:', dbErr.message);
+    }
+  }
+
+  const starterFiles = buildStarterFiles({ projTitle, projCategory, projPitch, projPoints, projTech });
+
+  // Single-pass atomic setup script (<50ms execution time, strict isolation)
+  const fileWrites = starterFiles
+    .map((f) => `cat << 'CODESPHERE_EOF' > "${isolatedContainerPath}/${f.name}"\n${f.content}\nCODESPHERE_EOF`)
+    .join('\n');
+
+  const setupCmd = `
+    rm -rf /home/coder/projects
+    mkdir -p "${isolatedContainerPath}"
+    if [ ! -f "${isolatedContainerPath}/index.html" ]; then
+${fileWrites}
     fi
   `;
 
@@ -643,20 +658,42 @@ EOF
     execResult = await execInContainer(setupCmd);
   }
 
-  if (execResult.err) {
-    console.error('[sandboxWorkspace] Failed to initialize container workspace:', execResult.stderr || execResult.err.message);
-    return errorResponse(
-      res,
-      503,
-      `VS Code sandbox container (${CODE_SERVER_CONTAINER}) is unavailable or failed to initialize workspace.`,
-      execResult.stderr || execResult.err.message
-    );
+  if (!execResult.err) {
+    return successResponse(res, 200, 'Isolated per-user VS Code workspace active', {
+      mode: 'code-server',
+      workspaceName,
+      iframeUrl,
+      folderPath: isolatedContainerPath,
+      port: CODE_SERVER_PORT,
+    });
   }
 
-  return successResponse(res, 200, 'Isolated per-user VS Code workspace active', {
-    iframeUrl,
-    folderPath: isolatedContainerPath,
-    port: CODE_SERVER_PORT,
+  // Cloud / Render fallback when Docker/code-server container is unavailable:
+  // Persist starter files on server disk and launch the built-in browser Cloud Studio (/codex).
+  console.warn(
+    `[sandboxWorkspace] Docker code-server unavailable (${execResult.stderr || execResult.err.message}). Falling back to Cloud Studio IDE.`
+  );
+  try {
+    const localDiskPath = path.join(__dirname, '../uploads/workspaces', `user_${userFolderId}`, workspaceName);
+    fs.mkdirSync(localDiskPath, { recursive: true });
+    for (const file of starterFiles) {
+      const targetFile = path.join(localDiskPath, file.name);
+      if (!fs.existsSync(targetFile)) {
+        fs.writeFileSync(targetFile, file.content, 'utf8');
+      }
+    }
+  } catch (diskErr) {
+    console.warn('[sandboxWorkspace] Disk persistence warning:', diskErr.message);
+  }
+
+  return successResponse(res, 200, 'Cloud Web Studio workspace active', {
+    mode: 'cloud-ide',
+    workspaceName,
+    projectId: String(projectId),
+    projectTitle: projTitle,
+    folderPath: `/workspaces/${workspaceName}`,
+    redirectUrl: `/codex?sandboxWorkspace=${encodeURIComponent(workspaceName)}`,
+    starterFiles,
   });
 });
 

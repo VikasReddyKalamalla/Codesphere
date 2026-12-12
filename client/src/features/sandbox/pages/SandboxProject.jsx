@@ -362,8 +362,52 @@ export const SandboxProject = () => {
 
     try {
       const res = await initWorkspaceAPI(probId, { workspaceName: finalWsName, repoUrl: activeRepoUrl });
-      const targetUrl = res?.data?.iframeUrl || res?.iframeUrl || `http://localhost:8107/?folder=/home/coder/users/${userId}/workspaces/${finalWsName}`;
-      toast.success(`Opening VS Code Web Studio for "${finalWsName}"!`, {
+      const payload = res?.data || res || {};
+      const wsName = payload.workspaceName || finalWsName;
+
+      if (payload.mode === 'cloud-ide' || (!payload.iframeUrl && payload.redirectUrl)) {
+        const starterList = Array.isArray(payload.starterFiles) ? payload.starterFiles : [];
+        const wsFiles = starterList.map((f, idx) => ({
+          id: `sandbox_${wsName}_${idx}`,
+          name: f.name,
+          path: f.path || f.name,
+          language: f.language || 'plaintext',
+          type: 'file',
+          isFolder: false,
+          content: f.content || '',
+          isOpen: idx === 0 || f.name === 'index.html' || f.name === 'script.js',
+          isModified: false,
+        }));
+
+        try {
+          if (wsFiles.length > 0) {
+            localStorage.setItem(`codesphere_ws_files_${wsName}`, JSON.stringify(wsFiles));
+            localStorage.setItem('codesphere_codex_user_files', JSON.stringify(wsFiles));
+          }
+          localStorage.setItem('codesphere_folder_name', wsName);
+          localStorage.setItem('codesphere_workspace_path', payload.folderPath || `/workspaces/${wsName}`);
+        } catch {}
+
+        const redirectPath = payload.redirectUrl || `/codex?sandboxWorkspace=${encodeURIComponent(wsName)}`;
+        const fullRedirectUrl = `${window.location.origin}${redirectPath}`;
+
+        toast.success(`Opening Cloud Web Studio for "${wsName}"!`, {
+          id: toastId,
+          icon: '🚀',
+          style: { background: '#0B0F17', color: '#04AA6D', border: '1px solid #04AA6D' }
+        });
+
+        if (studioTab && !studioTab.closed) {
+          studioTab.opener = null;
+          studioTab.location.replace(fullRedirectUrl);
+        } else {
+          navigate(redirectPath);
+        }
+        return;
+      }
+
+      const targetUrl = payload.iframeUrl || `http://localhost:8107/?folder=/home/coder/users/${userId}/workspaces/${wsName}`;
+      toast.success(`Opening VS Code Web Studio for "${wsName}"!`, {
         id: toastId,
         icon: '🚀',
         style: { background: '#0B0F17', color: '#04AA6D', border: '1px solid #04AA6D' }

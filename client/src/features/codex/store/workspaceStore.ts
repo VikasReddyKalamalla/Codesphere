@@ -67,7 +67,17 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
     }
   })();
 
+  const sandboxWorkspaceParam = (() => {
+    try {
+      if (typeof window !== 'undefined') {
+        return new URLSearchParams(window.location.search).get('sandboxWorkspace');
+      }
+    } catch {}
+    return null;
+  })();
+
   const initialFolderName = (() => {
+    if (sandboxWorkspaceParam) return sandboxWorkspaceParam;
     try {
       return localStorage.getItem('codesphere_folder_name') || 'workspace';
     } catch {
@@ -76,6 +86,7 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
   })();
 
   const initialWorkspacePath = (() => {
+    if (sandboxWorkspaceParam) return `/workspaces/${sandboxWorkspaceParam}`;
     try {
       return (
         localStorage.getItem('codesphere_workspace_path') ||
@@ -88,6 +99,13 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
 
   const initialFiles: WorkspaceFile[] = (() => {
     try {
+      if (sandboxWorkspaceParam) {
+        const wsSaved = localStorage.getItem(`codesphere_ws_files_${sandboxWorkspaceParam}`);
+        if (wsSaved) {
+          const parsedWs = JSON.parse(wsSaved);
+          if (Array.isArray(parsedWs) && parsedWs.length > 0) return parsedWs;
+        }
+      }
       const saved = localStorage.getItem('codesphere_codex_user_files');
       if (saved) {
         const parsed = JSON.parse(saved);

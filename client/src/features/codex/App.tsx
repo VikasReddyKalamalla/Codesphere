@@ -122,6 +122,21 @@ export default function App() {
     }
   }, [authUser, username, setUsername]);
 
+  // Load sandbox challenge workspace from ?sandboxWorkspace=... query param when navigated in-app
+  useEffect(() => {
+    try {
+      const wsParam = new URLSearchParams(window.location.search).get('sandboxWorkspace');
+      if (!wsParam) return;
+      const saved = localStorage.getItem(`codesphere_ws_files_${wsParam}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setWorkspace(wsParam, `/workspaces/${wsParam}`, parsed);
+        }
+      }
+    } catch {}
+  }, [setWorkspace]);
+
   // Dialog states
   const [isQuickOpenOpen, setIsQuickOpenOpen] = useState(false);
   const [isLanguagePickerOpen, setIsLanguagePickerOpen] = useState(false);
