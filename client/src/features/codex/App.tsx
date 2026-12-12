@@ -328,6 +328,37 @@ export default function App() {
     }
 
     const lowerName = current.name.toLowerCase();
+    if (lowerName.endsWith('.html') || lowerName.endsWith('.htm')) {
+      let previewHtml = latestContent;
+      const cssFile = files.find((f) => f.name.toLowerCase() === 'styles.css' || f.name.toLowerCase() === 'style.css');
+      const jsFile = files.find((f) => f.name.toLowerCase() === 'script.js' || f.name.toLowerCase() === 'app.js');
+      if (cssFile) {
+        previewHtml = previewHtml.replace(
+          /<link[^>]+href=["'](?:\.\/)?(?:styles?\.css)["'][^>]*>/i,
+          `<style>${cssFile.content}</style>`
+        );
+      }
+      if (jsFile) {
+        previewHtml = previewHtml.replace(
+          /<script[^>]+src=["'](?:\.\/)?(?:script|app)\.js["'][^>]*><\/script>/i,
+          `<script>${jsFile.content}</script>`
+        );
+      }
+      const blob = new Blob([previewHtml], { type: 'text/html' });
+      const blobUrl = URL.createObjectURL(blob);
+      window.open(blobUrl, '_blank', 'noopener,noreferrer');
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      setBottomOpen(true);
+      setOutputResult({
+        stdout: `Opened live browser preview for ${current.name}.`,
+        stderr: '',
+        exitCode: 0,
+        executionTime: 0.01,
+        memoryUsed: 'Browser Preview',
+      });
+      return;
+    }
+
     const effectiveLang = lowerName.endsWith('.java')
       ? 'java'
       : lowerName.endsWith('.py')

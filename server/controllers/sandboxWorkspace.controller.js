@@ -222,7 +222,109 @@ console.log('Transformed:', transformSource(sample));
     ];
   }
 
-  // 5. Frontend / HTML / CSS / JavaScript challenges (default)
+  // 5. Generic / Blank / Non-Cart Frontend challenges
+  if (!/(cart|e-?commerce|shop)/i.test(signature)) {
+    const cleanHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>${projTitle} - CodeSphere Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="container">
+    <span class="badge">${projCategory}</span>
+    <h1>${projTitle}</h1>
+    <p>${projPitch}</p>
+    <button id="runDemoBtn">Test Interactive Script</button>
+    <pre id="output"></pre>
+  </main>
+  <script src="script.js"></script>
+</body>
+</html>`;
+
+    const cleanJs = `// ${projTitle} — Starter Script
+console.log('Workspace ready: ${projTitle}');
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('runDemoBtn');
+    const out = document.getElementById('output');
+    if (btn && out) {
+      btn.addEventListener('click', () => {
+        out.textContent = 'Interactive handler working at ' + new Date().toLocaleTimeString();
+      });
+    }
+  });
+}
+`;
+
+    const cleanCss = `* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #0f172a;
+  color: #f8fafc;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem;
+}
+.container {
+  max-width: 680px;
+  width: 100%;
+  background: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 1rem;
+  padding: 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.badge {
+  align-self: flex-start;
+  background: rgba(4, 170, 109, 0.15);
+  color: #34d399;
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+button {
+  align-self: flex-start;
+  background: #04aa6d;
+  color: #fff;
+  border: none;
+  border-radius: 0.5rem;
+  padding: 0.6rem 1.1rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+pre {
+  background: #0f172a;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.85rem;
+  min-height: 2.25rem;
+}`;
+
+    const cleanReadme = buildReadme(
+      projTitle,
+      projPitch,
+      projTech,
+      '- Edit `index.html`, `styles.css`, and `script.js`.\n- Click **Run** on `index.html` to preview in your browser, or run `script.js` directly.'
+    );
+
+    return [
+      { name: 'index.html', path: 'index.html', language: 'html', content: cleanHtml },
+      { name: 'script.js', path: 'script.js', language: 'javascript', content: cleanJs },
+      { name: 'styles.css', path: 'styles.css', language: 'css', content: cleanCss },
+      { name: 'README.md', path: 'README.md', language: 'markdown', content: cleanReadme },
+    ];
+  }
+
+  // 6. E-Commerce Shopping Cart Frontend challenge
   const techBadgesHtml = projTech.map(t => `<span class="tech-tag">${t}</span>`).join('\n          ');
 
   const indexHtml = `<!DOCTYPE html>
