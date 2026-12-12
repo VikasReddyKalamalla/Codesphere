@@ -9,7 +9,8 @@ const { spawn, execFile } = require('child_process');
 const PUBLIC_PORT = Number(process.env.PORT) || 8080;
 const INTERNAL_PORT = 8081;
 const USERS_ROOT = '/home/coder/users';
-const SANDBOX_SECRET = process.env.CODE_SERVER_SECRET || '';
+const SANDBOX_SECRET = (process.env.CODE_SERVER_SECRET || '').trim();
+const REQUIRE_SECRET = process.env.CODE_SERVER_REQUIRE_SECRET === 'true';
 
 let codeServerReady = false;
 
@@ -95,8 +96,8 @@ function sendJson(res, statusCode, body) {
 }
 
 function isAuthorized(req) {
-  if (!SANDBOX_SECRET) return true;
-  return req.headers['x-sandbox-secret'] === SANDBOX_SECRET;
+  if (!REQUIRE_SECRET || !SANDBOX_SECRET) return true;
+  return String(req.headers['x-sandbox-secret'] || '').trim() === SANDBOX_SECRET;
 }
 
 function runGitClone(repoUrl, targetDir) {

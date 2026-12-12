@@ -231,9 +231,21 @@ export const SandboxProject = () => {
         ? data
         : [];
 
-      const listToUse = fetchedProjects.length > 0 ? fetchedProjects : FEATURED_PROBLEM_STATEMENTS;
+      const mergedProjects = [...fetchedProjects];
+      const seenTitles = new Set(
+        mergedProjects
+          .map((p) => String(p?.title || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+      for (const fallback of FEATURED_PROBLEM_STATEMENTS) {
+        const key = String(fallback.title || '').trim().toLowerCase();
+        if (key && !seenTitles.has(key)) {
+          seenTitles.add(key);
+          mergedProjects.push(fallback);
+        }
+      }
 
-      const formatted = listToUse.map((p, idx) => ({
+      const formatted = mergedProjects.map((p, idx) => ({
           _id: p._id || `ps-${idx}`,
           title: p.title,
           category: p.category || 'Full Stack',
@@ -468,7 +480,7 @@ export const SandboxProject = () => {
       <div className="flex flex-col md:flex-row items-center justify-between gap-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-3 shadow-xs transition-colors">
         
         {/* Category Tabs */}
-        <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl w-full md:w-auto overflow-x-auto">
+        <div className="flex flex-wrap items-center gap-1 bg-slate-100 dark:bg-slate-950 p-1 rounded-xl w-full md:w-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {[
             { key: 'all', label: 'All Problem Statements' },
             { key: 'frontend', label: 'Frontend & UI' },
@@ -479,7 +491,7 @@ export const SandboxProject = () => {
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap font-mono ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap font-mono ${
                 activeTab === tab.key
                   ? 'bg-white dark:bg-slate-800 text-[#04AA6D] shadow-xs border border-slate-200/60 dark:border-slate-700'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'

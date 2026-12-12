@@ -807,14 +807,18 @@ body {
 
 // ─── Controller Actions ───────────────────────────────────────────────────────
 
-/**
- * POST /api/sandbox/:id/workspace/init
- *
- * Initializes a strictly per-user, per-project isolated directory inside Docker container:
- * Path: /home/coder/users/user_${userId}/${slug}
- *
- * Prevents any user from ever seeing another user's files.
- */
+const getRemoteGatewayConfig = () => {
+  const baseUrl = (process.env.CODE_SERVER_API_URL || process.env.CODE_SERVER_PUBLIC_URL || '')
+    .trim()
+    .replace(/\/$/, '');
+  const headers = { 'Content-Type': 'application/json' };
+  const secret = (process.env.CODE_SERVER_SECRET || '').trim();
+  if (secret) {
+    headers['x-sandbox-secret'] = secret;
+  }
+  return { baseUrl, headers };
+};
+
 /**
  * POST /api/sandbox/:id/workspace/init
  *
@@ -895,17 +899,10 @@ const initWorkspace = asyncHandler(async (req, res) => {
   const starterFiles = buildStarterFiles({ projTitle, projCategory, projPitch, projPoints, projTech });
   const entryFileName = starterFiles[0]?.name || 'index.html';
 
-  // 1. Remote code-server gateway mode (e.g. Render Docker service deployed from Dockerfile.code-server)
-  const remoteControlBase = (process.env.CODE_SERVER_API_URL || process.env.CODE_SERVER_PUBLIC_URL || '')
-    .trim()
-    .replace(/\/$/, '');
+  const { baseUrl: remoteControlBase, headers } = getRemoteGatewayConfig();
 
   if (remoteControlBase) {
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (process.env.CODE_SERVER_SECRET) {
-        headers['x-sandbox-secret'] = process.env.CODE_SERVER_SECRET;
-      }
       const remoteRes = await axios.post(
         `${remoteControlBase}/__workspace/init`,
         {
@@ -1004,6 +1001,21 @@ const terminateWorkspace = asyncHandler(async (req, res) => {
 
   const userDir = `/home/coder/users/${userFolderId}`;
   const isolatedContainerPath = `${userDir}/${slug}`;
+
+  const { baseUrl: remoteControlBase, headers } = getRemoteGatewayConfig();
+  if (remoteControlBase) {
+    const targetName = (req.body?.workspaceName || slug).toString().replace(/[^a-zA-Z0-9_-]/g, '-');
+    try {
+      await axios.post(
+        `${remoteControlBase}/__workspace/terminate`,
+        { userFolderId, workspaceName: targetName },
+        { headers, timeout: 15000 }
+      );
+    } catch (remoteErr) {
+      console.warn('[sandboxWorkspace] Remote workspace terminate warning:', remoteErr.response?.data?.message || remoteErr.message);
+    }
+    return successResponse(res, 200, 'Session terminated and cloud storage cleaned', { terminated: true });
+  }
 
   if (pushToGit && repoUrl) {
     console.log(`[workspace] Pushing changes from ${isolatedContainerPath} to ${repoUrl}`);
