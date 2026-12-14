@@ -163,11 +163,32 @@ async function handleInternalApi(req, res) {
   return sendJson(res, 404, { ok: false, message: 'Unknown workspace control endpoint' });
 }
 
+function ensureRequestedWorkspaceFolder(req) {
+  if (req.method !== 'GET' || !req.url || !req.url.includes('folder=')) return;
+  try {
+    const parsed = new URL(req.url, 'http://localhost');
+    const folder = parsed.searchParams.get('folder');
+    if (!folder) return;
+
+    const resolved = path.resolve(folder);
+    if (!resolved.startsWith(USERS_ROOT + path.sep)) return;
+
+    if (!fs.existsSync(resolved)) {
+      fs.mkdirSync(resolved, { recursive: true });
+      console.log(`[gateway] Recreated missing workspace directory: ${resolved}`);
+    }
+  } catch (err) {
+    console.warn('[gateway] Failed to ensure workspace folder:', err.message);
+  }
+}
+
 const server = http.createServer((req, res) => {
   if (req.url && req.url.startsWith('/__workspace/')) {
     handleInternalApi(req, res);
     return;
   }
+
+  ensureRequestedWorkspaceFolder(req);
 
   const proxyReq = http.request(
     {

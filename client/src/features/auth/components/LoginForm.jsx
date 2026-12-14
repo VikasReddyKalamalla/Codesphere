@@ -38,8 +38,8 @@ export const LoginForm = ({ onSuccess }) => {
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       <Input
-        label="Email Address or Username"
-        placeholder="email@example.com or username"
+        label="Email Address"
+        placeholder="email@example.com"
         value={form.email}
         onChange={(e) => setForm({ ...form, email: e.target.value })}
         error={errors.email}
