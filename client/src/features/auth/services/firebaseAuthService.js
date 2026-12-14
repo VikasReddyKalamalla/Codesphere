@@ -7,6 +7,7 @@ import {
   createUserWithEmailAndPassword,
   signOut,
 } from '@config/firebase.js';
+import { googleAuthAPI } from './authAPI.js';
 
 /**
  * Normalizes a Firebase User + optional Firestore profile into the app's user shape.
@@ -86,11 +87,42 @@ const syncUserProfile = async (firebaseUser, overrides = {}) => {
   }
 };
 
+/**
+ * Exchanges a verified Firebase user for a backend HS256 JWT so Express API
+ * routes (/api/dashboard, /api/sandbox, etc.) accept the session.
+ * Falls back to the Firebase ID token if the backend is unavailable.
+ */
+const exchangeForBackendSession = async (firebaseUser, firestoreUser) => {
+  try {
+    const res = await googleAuthAPI({
+      email: firestoreUser.email,
+      fullName: firestoreUser.displayName,
+      avatar: firestoreUser.photoURL,
+      googleId: firebaseUser.uid,
+    });
+    const dataObj = res?.data || res;
+    const backendToken = dataObj?.token || res?.token;
+    const backendUser = dataObj?.user || res?.user;
+    if (backendToken && backendUser) {
+      return {
+        token: backendToken,
+        user: { ...firestoreUser, ...backendUser, uid: firebaseUser.uid },
+      };
+    }
+  } catch (err) {
+    console.warn('[Auth] Backend session exchange skipped:', err?.message || err);
+  }
+
+  const firebaseToken = typeof firebaseUser.getIdToken === 'function'
+    ? await firebaseUser.getIdToken()
+    : '';
+  return { token: firebaseToken, user: firestoreUser };
+};
+
 export const firebaseLogin = async ({ email, password }) => {
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
-  const token = await credential.user.getIdToken();
-  const user = await syncUserProfile(credential.user);
-  return { token, user };
+  const firestoreUser = await syncUserProfile(credential.user);
+  return exchangeForBackendSession(credential.user, firestoreUser);
 };
 
 export const firebaseRegister = async ({ name, email, password }) => {
@@ -99,20 +131,16 @@ export const firebaseRegister = async ({ name, email, password }) => {
   if (cleanName) {
     await updateProfile(credential.user, { displayName: cleanName });
   }
-  const token = await credential.user.getIdToken();
-  const user = await syncUserProfile(credential.user, { displayName: cleanName });
-  return { token, user };
+  const firestoreUser = await syncUserProfile(credential.user, { displayName: cleanName });
+  return exchangeForBackendSession(credential.user, firestoreUser);
 };
 
 export const firebaseGoogleAuth = async (firebaseUser) => {
   if (!firebaseUser?.uid) {
     throw new Error('Missing Firebase user from Google sign-in.');
   }
-  const token = typeof firebaseUser.getIdToken === 'function'
-    ? await firebaseUser.getIdToken()
-    : '';
-  const user = await syncUserProfile(firebaseUser);
-  return { token, user };
+  const firestoreUser = await syncUserProfile(firebaseUser);
+  return exchangeForBackendSession(firebaseUser, firestoreUser);
 };
 
 export const firebaseFetchCurrentUser = async () => {
