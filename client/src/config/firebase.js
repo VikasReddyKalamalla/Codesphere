@@ -37,7 +37,7 @@ const appInstance = !getApps().length ? initializeApp(firebaseConfig) : getApp()
 let auth;
 try {
   auth = initializeAuth(appInstance, {
-    persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
+    persistence: [browserLocalPersistence, browserSessionPersistence, inMemoryPersistence],
     popupRedirectResolver: browserPopupRedirectResolver,
   });
 } catch (_e) {

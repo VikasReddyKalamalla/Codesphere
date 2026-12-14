@@ -1,6 +1,9 @@
 {
   "auth": {
-    "authorizedDomains": ["localhost"],
+    "authorizedDomains": [
+      "localhost",
+      "codesphere-frontend-v7ea.onrender.com"
+    ],
     "providers": {
       "emailPassword": true,
       "googleSignIn": {
