@@ -74,20 +74,26 @@ export const EditorTabs: React.FC<EditorTabsProps> = ({
               />
             )}
 
-            {file.isModified ? (
-              <span className="w-1.5 h-1.5 rounded-full bg-[#04AA6D]" />
-            ) : (
-              <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onCloseFile(file.id);
-                }}
-                className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-black/20 dark:hover:bg-white/20 transition cursor-pointer"
-                title="Close tab"
-              >
-                <X className="w-3 h-3" />
-              </button>
+            {file.isModified && (
+              <span
+                className="w-1.5 h-1.5 rounded-full bg-[#04AA6D] group-hover:hidden"
+                title="Unsaved changes"
+              />
             )}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onCloseFile(file.id);
+              }}
+              className={`${
+                file.isModified
+                  ? 'hidden group-hover:inline-flex'
+                  : 'opacity-0 group-hover:opacity-100 inline-flex'
+              } items-center justify-center p-0.5 rounded hover:bg-black/20 dark:hover:bg-white/20 transition cursor-pointer`}
+              title="Close tab"
+            >
+              <X className="w-3 h-3" />
+            </button>
           </div>
         );
       })}
