@@ -239,6 +239,13 @@ const googleAuth = async ({ email, fullName, avatar, googleId }) => {
     throw createError('Your account has been deactivated', 403);
   }
 
+  const { recordUserActivity } = require('./activity.service');
+  await recordUserActivity(user._id, {
+    module: 'Auth',
+    action: 'daily_login',
+    metadata: { title: 'Signed in with Google', category: 'done', path: '/dashboard' },
+  }).catch(() => {});
+
   const token = generateToken(user);
   return { token, user: sanitizeUser(user) };
 };

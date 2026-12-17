@@ -90,6 +90,20 @@ const runSandboxCode = asyncHandler(async (req, res) => {
     });
 
     logger.info(`Code submission saved for project ${projectId}, user ${userId}`);
+    if (userId) {
+      const { recordUserActivity } = require('../services/activity.service');
+      recordUserActivity(userId, {
+        module: 'Sandbox',
+        action: 'submitted_sandbox_code',
+        referenceId: projectId,
+        referenceType: 'SandboxProject',
+        metadata: {
+          title: `Executed ${language} code in Sandbox`,
+          path: `/sandbox/${projectId}`,
+          category: 'done',
+        },
+      }).catch(() => {});
+    }
   }
 
   return successResponse(res, 200, 'Code executed successfully', {

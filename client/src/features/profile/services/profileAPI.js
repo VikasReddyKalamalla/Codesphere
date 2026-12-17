@@ -35,3 +35,13 @@ export const uploadCertificateAPI = async (data, file) => {
   });
   return res.data;
 };
+
+export const trackActivityAPI = async (payload) => {
+  const res = await apiClient.post('/profile/activity', payload);
+  return res.data;
+};
+
+export const fetchActivityByDateAPI = async (date) => {
+  const res = await apiClient.get('/profile/activity', { params: { date } });
+  return res.data;
+};

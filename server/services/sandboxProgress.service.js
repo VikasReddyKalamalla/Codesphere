@@ -110,9 +110,11 @@ const updateProgress = async (projectId, userId, body) => {
 
         const { recordUserActivity } = require('./activity.service');
         recordUserActivity(userId, {
-          module: 'Codex',
+          module: 'Sandbox',
           action: 'completed_sandbox_step',
           referenceId: projectId,
+          referenceType: 'SandboxProject',
+          metadata: { title: `Completed Sandbox Step ${stepNumber}`, category: 'done', itemId: String(projectId) },
         }).catch(() => {});
 
         // Calculate completion percentage

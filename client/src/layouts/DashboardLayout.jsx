@@ -1,4 +1,4 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
 import {
@@ -13,6 +13,7 @@ import Logo from '../components/Logo.jsx';
 import { ThemeContext } from '../providers/ThemeProvider.jsx';
 import FriendsSidebar from '../features/network/components/FriendsSidebar.jsx';
 import { getInitialsAvatarDataUri, resolveAvatarSrc } from '../utils/avatar.js';
+import { trackRouteVisit } from '../utils/activityTracker.js';
 
 const studentNavItems = [
   { name: 'Dashboard',    path: '/dashboard',    icon: LayoutDashboard },
@@ -40,6 +41,12 @@ export default function DashboardLayout() {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+
+  useEffect(() => {
+    if (user && user._id && user.role !== 'admin') {
+      trackRouteVisit(location.pathname, user);
+    }
+  }, [location.pathname, user?._id, user?.role]);
 
   if (user && user.role === 'admin') {
     return <Navigate to="/admin/dashboard" replace />;

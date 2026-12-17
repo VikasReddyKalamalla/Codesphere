@@ -965,6 +965,19 @@ const submitCode = asyncHandler(async (req, res) => {
       },
       { upsert: true, new: true }
     ).catch(() => null);
+
+    const { recordUserActivity } = require('../services/activity.service');
+    recordUserActivity(userId, {
+      module: 'DSA',
+      action: allPassed ? 'solved_dsa_problem' : 'submitted_dsa_code',
+      referenceId: mongoose.Types.ObjectId.isValid(String(problem._id)) ? problem._id : undefined,
+      referenceType: 'DSAProblem',
+      metadata: {
+        title: `${allPassed ? 'Solved' : 'Attempted'} DSA: ${problem.title || slug}`,
+        path: `/dsa/problem/${slug}`,
+        category: 'done',
+      },
+    }).catch(() => {});
   }
 
   return successResponse(res, 200, allPassed ? 'Solution accepted! 🎉' : 'Submission evaluated', {

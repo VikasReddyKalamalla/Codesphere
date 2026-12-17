@@ -14,7 +14,9 @@ const activityLogSchema = new mongoose.Schema(
       enum: [
         'Community',
         'Codex',
+        'Sandbox',
         'Session',
+        'Sessions',
         'Notification',
         'Presence',
         'Dashboard',
@@ -23,8 +25,18 @@ const activityLogSchema = new mongoose.Schema(
         'Learning',
         'Auth',
         'Assessment',
+        'DSA',
+        'Resources',
+        'Events',
+        'Profile',
+        'Leaderboard',
+        'Subscription',
+        'Network',
+        'Instructor',
+        'IDE',
         'SETTINGS',
         'Settings',
+        'Other',
       ],
       index: true,
     },
@@ -50,6 +62,11 @@ const activityLogSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    dateKey: {
+      type: String,
+      trim: true,
+      index: true,
+    },
   },
   {
     timestamps: true,
@@ -57,6 +74,7 @@ const activityLogSchema = new mongoose.Schema(
 );
 
 activityLogSchema.index({ user: 1, createdAt: -1 });
+activityLogSchema.index({ user: 1, dateKey: 1, createdAt: -1 });
 activityLogSchema.index({ module: 1, createdAt: -1 });
 
 // Auto-delete activity logs older than 30 days

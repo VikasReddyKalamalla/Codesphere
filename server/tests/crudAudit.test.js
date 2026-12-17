@@ -11,6 +11,8 @@ const instructorCertificateService = require('../services/instructorCertificate.
 const { assertWorkspaceMember } = require('../utils/workspaceAccess');
 const profileService = require('../services/profile.service');
 const authService = require('../services/auth.service');
+const activityService = require('../services/activity.service');
+const ActivityLog = require('../models/ActivityLog');
 
 const mockRes = () => {
   const res = {};
@@ -149,6 +151,10 @@ describe('CRUD & Security Audit Regressions', () => {
   });
 
   describe('Profile & Google Auth Avatar Normalization', () => {
+    beforeEach(() => {
+      jest.spyOn(activityService, 'recordUserActivity').mockResolvedValue(null);
+    });
+
     afterEach(() => {
       jest.restoreAllMocks();
     });
@@ -221,6 +227,50 @@ describe('CRUD & Security Audit Regressions', () => {
       });
 
       expect(res.user.avatar).toBe('/uploads/avatar/custom-99.png');
+    });
+  });
+
+  describe('Activity & Streak Feature Breakdown', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('accepts newly added feature modules in ActivityLog schema', () => {
+      const fakeId = new mongoose.Types.ObjectId();
+      for (const mod of ['Sandbox', 'DSA', 'Resources', 'Events', 'Profile', 'Leaderboard', 'Subscription', 'IDE']) {
+        const doc = new ActivityLog({ user: fakeId, module: mod, action: 'opened_feature', dateKey: '2026-12-17' });
+        expect(doc.validateSync()).toBeUndefined();
+      }
+    });
+
+    it('aggregates opened features, item counts, and done actions per day', async () => {
+      const now = new Date('2026-12-17T08:00:00.000Z');
+      const mockLogs = [
+        { _id: new mongoose.Types.ObjectId(), module: 'Sandbox', action: 'opened_feature', metadata: { title: 'Opened Sandbox Studio', path: '/sandbox', category: 'opened' }, dateKey: '2026-12-17', createdAt: now },
+        { _id: new mongoose.Types.ObjectId(), module: 'Sandbox', action: 'opened_feature', metadata: { title: 'Opened Sandbox Studio', path: '/sandbox', category: 'opened' }, dateKey: '2026-12-17', createdAt: now },
+        { _id: new mongoose.Types.ObjectId(), module: 'DSA', action: 'solved_dsa_problem', metadata: { title: 'Solved DSA: Two Sum', path: '/dsa/problem/two-sum', category: 'done' }, dateKey: '2026-12-17', createdAt: now },
+      ];
+
+      jest.spyOn(ActivityLog, 'find').mockReturnValue({
+        sort: jest.fn().mockReturnValue({
+          limit: jest.fn().mockReturnValue({
+            lean: jest.fn().mockResolvedValue(mockLogs),
+          }),
+        }),
+      });
+
+      const dayDetails = await activityService.getDayActivityDetails(new mongoose.Types.ObjectId(), '2026-12-17');
+
+      expect(dayDetails.date).toBe('2026-12-17');
+      expect(dayDetails.totalCount).toBe(3);
+      expect(dayDetails.openedCount).toBe(2);
+      expect(dayDetails.doneCount).toBe(1);
+      expect(dayDetails.modules).toEqual([
+        { module: 'Sandbox', count: 2, openedCount: 2, doneCount: 0 },
+        { module: 'DSA', count: 1, openedCount: 0, doneCount: 1 },
+      ]);
+      expect(dayDetails.items.find((i) => i.path === '/sandbox')?.count).toBe(2);
+      expect(dayDetails.events).toHaveLength(3);
     });
   });
 });

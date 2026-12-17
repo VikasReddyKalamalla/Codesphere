@@ -6,6 +6,7 @@ import {
 import { FiGithub as Github, FiLinkedin as Linkedin, FiTwitter as Twitter } from 'react-icons/fi';
 import { fetchPublicProfileAPI } from '../services/profileAPI';
 import { Avatar } from '@components/common/Avatar.jsx';
+import { ContributionHeatmap } from '../components/ContributionHeatmap.jsx';
 
 export const PublicProfilePage = () => {
   const { username } = useParams();
@@ -113,6 +114,15 @@ export const PublicProfilePage = () => {
           </div>
         </div>
       </div>
+
+      <ContributionHeatmap
+        contributions={profile?.contributions}
+        totalContributions={profile?.totalContributions ?? 0}
+        dayStreak={profile?.dayStreak ?? 0}
+        activityByDate={profile?.activityByDate || {}}
+        featureSummary={profile?.featureSummary || null}
+        allowRemoteFetch={false}
+      />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="md:col-span-1 flex flex-col gap-6">

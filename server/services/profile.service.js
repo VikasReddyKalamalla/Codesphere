@@ -1,7 +1,8 @@
 const path = require('path');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Certificate = require('../models/Certificate');
-const { getUserContributions } = require('./activity.service');
+const { getUserContributions, recordUserActivity, getDayActivityDetails, getUserActivity } = require('./activity.service');
 
 const getProfile = async (userId) => {
   const user = await User.findById(userId).select('-password').populate('learningPaths', 'title');
@@ -11,10 +12,13 @@ const getProfile = async (userId) => {
 
   return {
     ...user.toObject(),
-    dayStreak: user.dayStreak || 0,
-    totalContributions: user.totalContributions || 0,
+    dayStreak: contributionsData.dayStreak || user.dayStreak || 0,
+    totalContributions: contributionsData.totalContributions || user.totalContributions || 0,
     contributions: contributionsData.weeks,
     rawContributionsMap: contributionsData.rawCountMap,
+    activityByDate: contributionsData.activityByDate,
+    activity: contributionsData.recentActivity,
+    featureSummary: contributionsData.featureSummary,
   };
 };
 
@@ -63,11 +67,47 @@ const getPublicProfile = async (username) => {
 
   return {
     ...user.toObject(),
-    dayStreak: user.dayStreak || 0,
-    totalContributions: user.totalContributions || 0,
+    dayStreak: contributionsData.dayStreak || user.dayStreak || 0,
+    totalContributions: contributionsData.totalContributions || user.totalContributions || 0,
     contributions: contributionsData.weeks,
     rawContributionsMap: contributionsData.rawCountMap,
+    activityByDate: contributionsData.activityByDate,
+    activity: contributionsData.recentActivity,
+    featureSummary: contributionsData.featureSummary,
     certificates,
+  };
+};
+
+const trackActivity = async (userId, body = {}) => {
+  const { module = 'General', action = 'opened_feature', title, path: routePath, itemType, itemId, category = 'opened' } = body;
+  const referenceId = itemId && mongoose.Types.ObjectId.isValid(String(itemId)) ? itemId : undefined;
+  return recordUserActivity(userId, {
+    module,
+    action,
+    referenceId,
+    referenceType: itemType || module,
+    metadata: {
+      title: title || `Opened ${module}`,
+      path: routePath || '',
+      itemType: itemType || '',
+      itemId: itemId ? String(itemId) : '',
+      category,
+    },
+  });
+};
+
+const getActivity = async (userId, query = {}) => {
+  if (query.date) {
+    return getDayActivityDetails(userId, query.date);
+  }
+  const [recent, contributions] = await Promise.all([
+    getUserActivity(userId, { limit: query.limit || 40 }),
+    getUserContributions(userId),
+  ]);
+  return {
+    activity: recent,
+    featureSummary: contributions.featureSummary,
+    activityByDate: contributions.activityByDate,
   };
 };
 
@@ -86,4 +126,4 @@ const uploadCertificate = async (userId, data, file) => {
   return cert;
 };
 
-module.exports = { getProfile, updateProfile, uploadAvatar, getPublicProfile, uploadCertificate };
+module.exports = { getProfile, updateProfile, uploadAvatar, getPublicProfile, uploadCertificate, trackActivity, getActivity };
