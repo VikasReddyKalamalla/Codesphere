@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, Flame, Star, Crown, Medal, Sparkles, User, Zap } from 'lucide-react';
 import apiClient from '@services/axios.js';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const LeaderboardPage = () => {
   const [leaders, setLeaders] = useState(() => {
@@ -137,13 +138,13 @@ export const LeaderboardPage = () => {
                         ? 'border-2 border-[#04AA6D] ring-2 ring-emerald-500/20 bg-slate-800'
                         : 'border-2 border-slate-200 dark:border-slate-700 bg-slate-800'
                     }`}>
-                      {user.avatar ? (
-                        <img src={user.avatar} alt={user.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-slate-800 text-slate-400">
-                          <User className="w-6 h-6" />
-                        </div>
-                      )}
+                      <Avatar
+                        src={user.avatar}
+                        alt={user.name || 'Leader'}
+                        size="full"
+                        className="w-full h-full"
+                        imgClassName="w-full h-full border-0"
+                      />
                     </div>
                     <div className="min-w-0">
                       <h4 className="font-extrabold text-sm text-slate-900 dark:text-white flex items-center gap-2 font-mono truncate">

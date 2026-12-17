@@ -9,6 +9,8 @@ const Instructor = require('../models/Instructor');
 const backupService = require('../services/backup.service');
 const instructorCertificateService = require('../services/instructorCertificate.service');
 const { assertWorkspaceMember } = require('../utils/workspaceAccess');
+const profileService = require('../services/profile.service');
+const authService = require('../services/auth.service');
 
 const mockRes = () => {
   const res = {};
@@ -143,6 +145,82 @@ describe('CRUD & Security Audit Regressions', () => {
       await expect(assertWorkspaceMember('bad-id', 'user123')).rejects.toMatchObject({
         statusCode: 400,
       });
+    });
+  });
+
+  describe('Profile & Google Auth Avatar Normalization', () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('stores normalized /uploads/avatar/<filename> URL instead of raw OS file path', async () => {
+      const fakeId = new mongoose.Types.ObjectId();
+      const updateSpy = jest.spyOn(User, 'findByIdAndUpdate').mockReturnValue({
+        select: jest.fn().mockResolvedValue({ _id: fakeId, avatar: '/uploads/avatar/pic-123.png' }),
+      });
+
+      const updated = await profileService.uploadAvatar(fakeId, {
+        path: 'd:\\PROJECTS\\Codesphere\\server\\uploads\\avatar\\pic-123.png',
+        filename: 'pic-123.png',
+      });
+
+      expect(updateSpy).toHaveBeenCalledWith(
+        fakeId,
+        { avatar: '/uploads/avatar/pic-123.png' },
+        { new: true }
+      );
+      expect(updated.avatar).toBe('/uploads/avatar/pic-123.png');
+    });
+
+    it('updates user avatar on Google login when existing avatar is a placeholder or broken path', async () => {
+      const saveMock = jest.fn().mockResolvedValue(true);
+      const mockUser = {
+        _id: new mongoose.Types.ObjectId(),
+        fullName: 'Google Tester',
+        username: 'googletester',
+        email: 'tester@gmail.com',
+        avatar: 'https://ui-avatars.com/api/?name=Google+Tester',
+        role: 'student',
+        plan: 'free',
+        isActive: true,
+        save: saveMock,
+      };
+      jest.spyOn(User, 'findOne').mockResolvedValue(mockUser);
+
+      const res = await authService.googleAuth({
+        email: 'tester@gmail.com',
+        fullName: 'Google Tester',
+        avatar: 'https://lh3.googleusercontent.com/a/real-photo=s96-c',
+        googleId: 'uid_google_123',
+      });
+
+      expect(saveMock).toHaveBeenCalled();
+      expect(res.user.avatar).toBe('https://lh3.googleusercontent.com/a/real-photo=s96-c');
+    });
+
+    it('preserves user custom uploaded /uploads/avatar photo when signing in with Google', async () => {
+      const saveMock = jest.fn().mockResolvedValue(true);
+      const mockUser = {
+        _id: new mongoose.Types.ObjectId(),
+        fullName: 'Custom Avatar User',
+        username: 'customuser',
+        email: 'custom@gmail.com',
+        avatar: '/uploads/avatar/custom-99.png',
+        role: 'student',
+        plan: 'free',
+        isActive: true,
+        save: saveMock,
+      };
+      jest.spyOn(User, 'findOne').mockResolvedValue(mockUser);
+
+      const res = await authService.googleAuth({
+        email: 'custom@gmail.com',
+        fullName: 'Custom Avatar User',
+        avatar: 'https://lh3.googleusercontent.com/a/google-photo=s96-c',
+        googleId: 'uid_custom_123',
+      });
+
+      expect(res.user.avatar).toBe('/uploads/avatar/custom-99.png');
     });
   });
 });

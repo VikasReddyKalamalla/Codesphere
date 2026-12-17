@@ -7,6 +7,7 @@ import {
 import toast from 'react-hot-toast';
 import { createPostThunk } from '../redux/communityThunk.js';
 import { selectCurrentUser } from '@features/auth/redux/authSelectors.js';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const CreatePost = ({ communityId }) => {
   const dispatch = useDispatch();
@@ -107,19 +108,11 @@ export const CreatePost = ({ communityId }) => {
       
       {/* Upper info row */}
       <div className="flex items-center gap-3 mb-4">
-        <div className="w-8 h-8 rounded-full overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-955 flex items-center justify-center shrink-0">
-          {currentUser?.avatar ? (
-            <img 
-              src={currentUser.avatar} 
-              alt={currentUser?.fullName} 
-              className="w-full h-full object-cover" 
-            />
-          ) : (
-            <span className="text-[11px] font-bold text-slate-500 uppercase">
-              {(currentUser?.fullName || 'U').slice(0, 2).toUpperCase()}
-            </span>
-          )}
-        </div>
+        <Avatar
+          src={currentUser?.avatar || currentUser?.photoURL}
+          alt={currentUser?.fullName || currentUser?.displayName || 'User'}
+          size="sm"
+        />
         <span className="text-xs text-slate-500 dark:text-slate-400 font-semibold">What's on your mind, {currentUser?.fullName?.split(' ')[0]}?</span>
         
         {/* Editor Preview switch */}

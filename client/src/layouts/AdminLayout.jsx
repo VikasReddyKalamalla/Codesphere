@@ -10,6 +10,7 @@ import { logoutThunk } from '@features/auth/redux/authThunk.js';
 import toast from 'react-hot-toast';
 import Logo from '../components/Logo.jsx';
 import { ThemeContext } from '../providers/ThemeProvider.jsx';
+import { getInitialsAvatarDataUri, resolveAvatarSrc } from '../utils/avatar.js';
 
 const adminNavItems = [
   { name: 'Dashboard',      path: '/admin/dashboard',        icon: LayoutDashboard },
@@ -84,8 +85,13 @@ export default function AdminLayout() {
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <img
-                src={user?.avatar || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=80&h=80&q=80'}
-                alt="Admin Profile"
+                src={resolveAvatarSrc(user?.avatar || user?.photoURL, user?.fullName || user?.displayName || 'Admin')}
+                alt={user?.fullName || 'Admin Profile'}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = getInitialsAvatarDataUri(user?.fullName || user?.displayName || 'Admin');
+                }}
                 className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 object-cover shrink-0"
               />
               {sidebarOpen && (

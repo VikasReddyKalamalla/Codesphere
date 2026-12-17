@@ -1,4 +1,5 @@
 import apiClient from '@services/axios.js';
+import { normalizeAvatarUrl } from '@utils/avatar.js';
 
 export const loginAPI = async (credentials) => {
   const res = await apiClient.post('/auth/login', credentials);
@@ -21,7 +22,7 @@ export const googleAuthAPI = async (googleUser) => {
   const payload = {
     email,
     fullName: googleUser?.displayName || googleUser?.fullName || (email ? email.split('@')[0] : 'Google User'),
-    avatar: googleUser?.photoURL || googleUser?.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(email || 'Google User')}&background=4285F4&color=fff`,
+    avatar: normalizeAvatarUrl(googleUser?.photoURL || googleUser?.avatar || ''),
     googleId: googleUser?.uid || googleUser?.googleId || `google_${Date.now()}`,
   };
   const res = await apiClient.post('/auth/google', payload);

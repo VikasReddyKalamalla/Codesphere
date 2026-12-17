@@ -25,6 +25,7 @@ import {
   generateCertificateAPI
 } from '../services/sessionAPI.js';
 import toast from 'react-hot-toast';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const SessionDetails = () => {
   const { sessionId } = useParams();
@@ -235,15 +236,13 @@ export const SessionDetails = () => {
           <div className="bg-slate-50/60 dark:bg-slate-950/20 border border-slate-200 dark:border-slate-900 p-6 rounded-2xl flex flex-col gap-4">
             <h3 className="text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Host & Speaker Profile</h3>
             <div className="flex items-start gap-4">
-              <div className="w-12 h-12 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
-                {session.host?.avatar ? (
-                  <img src={session.host.avatar} alt={session.host.fullName} className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-sm font-black text-[#04AA6D] dark:text-emerald-400">
-                    {session.host?.fullName?.charAt(0)}
-                  </div>
-                )}
-              </div>
+              <Avatar
+                src={session.host?.avatar}
+                alt={session.host?.fullName || 'Host'}
+                size="lg"
+                className="w-12 h-12"
+                imgClassName="w-12 h-12"
+              />
               <div className="flex flex-col">
                 <span className="font-bold text-sm text-slate-800 dark:text-slate-200">{session.host?.fullName}</span>
                 <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">{session.host?.bio || 'Senior Technical Instructor'}</span>

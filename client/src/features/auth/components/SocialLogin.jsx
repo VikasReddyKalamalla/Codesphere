@@ -133,7 +133,7 @@ export const SocialLogin = () => {
       const googleUserMock = {
         email: fallbackEmail.trim().toLowerCase(),
         displayName: fallbackName.trim() || fallbackEmail.split('@')[0],
-        photoURL: `https://ui-avatars.com/api/?name=${encodeURIComponent(fallbackName || fallbackEmail)}&background=4285F4&color=fff`,
+        photoURL: '',
         uid: `google_direct_${Date.now()}`,
       };
 

@@ -12,6 +12,7 @@ import { FiGithub as Github, FiLinkedin as Linkedin, FiTwitter as Twitter } from
 import toast from 'react-hot-toast';
 import { fetchProfileAPI, updateProfileAPI, uploadAvatarAPI, uploadCertificateAPI } from '../services/profileAPI.js';
 import { updateUser } from '@features/auth/redux/authSlice.js';
+import { Avatar } from '@components/common/Avatar.jsx';
 import { socket } from '../../../socket/socket.js';
 
 const TABS = ['Overview', 'Activity', 'Achievements', 'Bookmarks', 'Collections', 'Settings'];
@@ -180,7 +181,7 @@ export const Profile = () => {
   const displayLoc = profile?.location || 'No location set';
   const displaySite = profile?.website || '';
   const displayRole = profile?.role || authUser?.role || 'Student';
-  const displayAvatar = profile?.avatar || authUser?.avatar || '';
+  const displayAvatar = profile?.avatar || authUser?.avatar || authUser?.photoURL || '';
   const joinedDate = profile?.createdAt ? new Date(profile.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently';
   const xp = profile?.achievementPoints ?? authUser?.achievementPoints ?? 0;
   const level = Math.floor(xp / 100) + 1;
@@ -236,13 +237,13 @@ export const Profile = () => {
             <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5 flex-1 min-w-0">
               <div className="relative shrink-0 -mt-14 sm:-mt-18">
                 <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden border-4 border-white dark:border-slate-900 bg-slate-100 dark:bg-slate-800 flex items-center justify-center shadow-xl">
-                  {displayAvatar ? (
-                    <img src={displayAvatar} alt={displayName} className="w-full h-full object-cover" />
-                  ) : (
-                    <span className="text-2xl sm:text-3xl font-black text-slate-800 dark:text-white">
-                      {displayName.slice(0, 2).toUpperCase()}
-                    </span>
-                  )}
+                  <Avatar
+                    src={displayAvatar}
+                    alt={displayName}
+                    size="full"
+                    className="w-full h-full"
+                    imgClassName="w-full h-full border-0 text-2xl sm:text-3xl font-black"
+                  />
                 </div>
                 <button
                   onClick={() => fileRef.current?.click()}

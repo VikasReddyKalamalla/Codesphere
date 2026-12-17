@@ -7,7 +7,18 @@ import {
   createUserWithEmailAndPassword,
   signOut,
 } from '@config/firebase.js';
-import { googleAuthAPI } from './authAPI.js';
+import { googleAuthAPI, fetchCurrentUserAPI } from './authAPI.js';
+import {
+  isPlaceholderAvatar,
+  normalizeAvatarUrl,
+  getInitialsAvatarDataUri,
+} from '@utils/avatar.js';
+
+const pickBestAvatar = (candidates = [], fallbackName = 'CodeSphere User') => {
+  const normalized = candidates.map((c) => normalizeAvatarUrl(c)).filter(Boolean);
+  const nonPlaceholder = normalized.find((url) => !isPlaceholderAvatar(url));
+  return nonPlaceholder || normalized[0] || getInitialsAvatarDataUri(fallbackName);
+};
 
 /**
  * Normalizes a Firebase User + optional Firestore profile into the app's user shape.
@@ -16,12 +27,13 @@ const buildAppUser = (firebaseUser, profile = {}) => {
   const email = firebaseUser.email || profile.email || '';
   const displayName =
     profile.displayName ||
+    profile.fullName ||
     firebaseUser.displayName ||
     (email ? email.split('@')[0] : 'CodeSphere User');
-  const photoURL =
-    profile.photoURL ||
-    firebaseUser.photoURL ||
-    `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=0D8ABC&color=fff`;
+  const photoURL = pickBestAvatar(
+    [profile.avatar, profile.photoURL, firebaseUser.photoURL],
+    displayName
+  );
 
   return {
     _id: firebaseUser.uid,
@@ -46,10 +58,7 @@ const syncUserProfile = async (firebaseUser, overrides = {}) => {
     overrides.displayName ||
     firebaseUser.displayName ||
     (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'CodeSphere User');
-  const photoURL =
-    overrides.photoURL ||
-    firebaseUser.photoURL ||
-    `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=0D8ABC&color=fff`;
+  const providerPhoto = normalizeAvatarUrl(overrides.photoURL || firebaseUser.photoURL || '');
 
   try {
     const userRef = doc(db, 'users', firebaseUser.uid);
@@ -57,24 +66,32 @@ const syncUserProfile = async (firebaseUser, overrides = {}) => {
 
     if (snap.exists()) {
       const existing = snap.data();
+      const existingPhoto = normalizeAvatarUrl(existing.photoURL || '');
+      const hasCustomUpload = existingPhoto.startsWith('/uploads/') || existingPhoto.includes('cloudinary.com');
+      const resolvedPhoto =
+        providerPhoto && !isPlaceholderAvatar(providerPhoto) && (!existingPhoto || isPlaceholderAvatar(existingPhoto) || !hasCustomUpload)
+          ? providerPhoto
+          : (existingPhoto || providerPhoto);
+
       await setDoc(
         userRef,
         {
           email: firebaseUser.email || existing.email || '',
           displayName: existing.displayName || displayName,
-          photoURL: existing.photoURL || photoURL,
+          photoURL: resolvedPhoto,
           updatedAt: serverTimestamp(),
         },
         { merge: true }
       );
-      return buildAppUser(firebaseUser, existing);
+      return buildAppUser(firebaseUser, { ...existing, photoURL: resolvedPhoto });
     }
 
+    const initialPhoto = providerPhoto || getInitialsAvatarDataUri(displayName);
     const newProfile = {
       uid: firebaseUser.uid,
       email: firebaseUser.email || '',
       displayName,
-      photoURL,
+      photoURL: initialPhoto,
       role: 'student',
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -83,7 +100,7 @@ const syncUserProfile = async (firebaseUser, overrides = {}) => {
     return buildAppUser(firebaseUser, newProfile);
   } catch (err) {
     console.warn('[Firestore] Could not sync user profile:', err?.message || err);
-    return buildAppUser(firebaseUser, { displayName, photoURL });
+    return buildAppUser(firebaseUser, { displayName, photoURL: providerPhoto });
   }
 };
 
@@ -93,20 +110,37 @@ const syncUserProfile = async (firebaseUser, overrides = {}) => {
  * Falls back to the Firebase ID token if the backend is unavailable.
  */
 const exchangeForBackendSession = async (firebaseUser, firestoreUser) => {
+  const providerPhoto = normalizeAvatarUrl(firebaseUser?.photoURL || '');
+  const resolvedAvatarForBackend =
+    providerPhoto && !isPlaceholderAvatar(providerPhoto)
+      ? providerPhoto
+      : (!isPlaceholderAvatar(firestoreUser.photoURL) ? normalizeAvatarUrl(firestoreUser.photoURL) : '');
+
   try {
     const res = await googleAuthAPI({
       email: firestoreUser.email,
       fullName: firestoreUser.displayName,
-      avatar: firestoreUser.photoURL,
+      avatar: resolvedAvatarForBackend,
       googleId: firebaseUser.uid,
     });
     const dataObj = res?.data || res;
     const backendToken = dataObj?.token || res?.token;
     const backendUser = dataObj?.user || res?.user;
     if (backendToken && backendUser) {
+      const displayName = backendUser.fullName || firestoreUser.displayName || backendUser.email;
+      const resolvedAvatar = pickBestAvatar(
+        [backendUser.avatar, firebaseUser?.photoURL, firestoreUser.avatar, firestoreUser.photoURL],
+        displayName
+      );
       return {
         token: backendToken,
-        user: { ...firestoreUser, ...backendUser, uid: firebaseUser.uid },
+        user: {
+          ...firestoreUser,
+          ...backendUser,
+          uid: firebaseUser.uid,
+          avatar: resolvedAvatar,
+          photoURL: resolvedAvatar,
+        },
       };
     }
   } catch (err) {
@@ -144,9 +178,29 @@ export const firebaseGoogleAuth = async (firebaseUser) => {
 };
 
 export const firebaseFetchCurrentUser = async () => {
-  const currentUser = auth?.currentUser;
-  if (!currentUser) return null;
-  return syncUserProfile(currentUser);
+  const currentUser = auth?.currentUser || null;
+  const [backendRes, firestoreUser] = await Promise.all([
+    fetchCurrentUserAPI().catch(() => null),
+    currentUser ? syncUserProfile(currentUser).catch(() => null) : Promise.resolve(null),
+  ]);
+
+  const backendUser = backendRes?.data || backendRes?.user || (backendRes?._id ? backendRes : null);
+  if (!backendUser && !firestoreUser) return null;
+
+  const merged = {
+    ...(firestoreUser || {}),
+    ...(backendUser || {}),
+  };
+  const displayName = merged.fullName || merged.displayName || merged.username || merged.email || 'User';
+  const resolvedAvatar = pickBestAvatar(
+    [backendUser?.avatar, currentUser?.photoURL, firestoreUser?.avatar, firestoreUser?.photoURL],
+    displayName
+  );
+  return {
+    ...merged,
+    avatar: resolvedAvatar,
+    photoURL: resolvedAvatar,
+  };
 };
 
 export const firebaseLogout = async () => {

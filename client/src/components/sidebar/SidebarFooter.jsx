@@ -12,10 +12,14 @@ export const SidebarFooter = ({ user, onLogout, collapsed = false }) => {
   return (
     <div className="p-4 border-t border-slate-200 dark:border-slate-800/80 flex items-center justify-between gap-3 shrink-0 bg-slate-50/50 dark:bg-slate-900/50">
       <div className="flex items-center gap-3 min-w-0">
-        <Avatar src={user.avatar} alt={user.fullName || user.name} size="sm" />
+        <Avatar
+          src={user.avatar || user.photoURL}
+          alt={user.fullName || user.displayName || user.name || user.email || 'User'}
+          size="sm"
+        />
         {!collapsed && (
           <div className="min-w-0 flex flex-col">
-            <span className="text-xs font-bold text-slate-800 dark:text-white truncate">{user.fullName || user.name}</span>
+            <span className="text-xs font-bold text-slate-800 dark:text-white truncate">{user.fullName || user.displayName || user.name}</span>
             <span className="text-[10px] text-slate-400 capitalize font-mono">{user.role || 'Student'}</span>
           </div>
         )}

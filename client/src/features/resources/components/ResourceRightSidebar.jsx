@@ -1,5 +1,6 @@
 import React from 'react';
 import { Sparkles, Trophy, Tag, Eye, ArrowRight, Award, CheckCircle2 } from 'lucide-react';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const ResourceRightSidebar = ({ resources = [], history = [], onSelectResource }) => {
   // Compute top authors from MongoDB resources
@@ -14,7 +15,7 @@ export const ResourceRightSidebar = ({ resources = [], history = [], onSelectRes
             name,
             role: (typeof author === 'object' && author.role) ? author.role.toUpperCase() : 'AUTHOR',
             uploads: 1,
-            avatar: (typeof author === 'object' && author.avatar) || `https://api.dicebear.com/7.x/avataaars/svg?seed=${name}`,
+            avatar: (typeof author === 'object' && author.avatar) || '',
           };
         } else {
           authorMap[name].uploads += 1;
@@ -63,7 +64,7 @@ export const ResourceRightSidebar = ({ resources = [], history = [], onSelectRes
             topContributors.map((c, idx) => (
               <div key={idx} className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-3">
-                  <img src={c.avatar} alt={c.name} className="w-9 h-9 rounded-full object-cover border border-[#04AA6D]/40" />
+                  <Avatar src={c.avatar} alt={c.name || 'Author'} size="sm" imgClassName="w-9 h-9 border-[#04AA6D]/40" />
                   <div className="flex flex-col">
                     <span className="font-bold text-slate-900 dark:text-slate-100 leading-tight">{c.name}</span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400">{c.role}</span>

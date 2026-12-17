@@ -2,6 +2,27 @@ const bcrypt = require('bcryptjs');
 const generateToken = require('../utils/generateToken');
 const User = require('../models/User');
 
+const isPlaceholderAvatar = (url = '') => {
+  const s = String(url || '').trim();
+  if (!s) return true;
+  if (/^\/?[a-zA-Z]:\//.test(s)) return true;
+  return (
+    s.includes('ui-avatars.com') ||
+    s.includes('api.dicebear.com')
+  );
+};
+
+const normalizeAvatarUrl = (url = '') => {
+  const s = String(url || '').trim();
+  if (!s || s === 'null' || s === 'undefined') return '';
+  const normalized = s.replace(/\\/g, '/');
+  const uploadsIdx = normalized.lastIndexOf('/uploads/');
+  if (uploadsIdx !== -1 && /^\/?[a-zA-Z]:\//.test(normalized)) {
+    return normalized.slice(uploadsIdx);
+  }
+  return normalized;
+};
+
 /**
  * Return a safe public user object (no password, no internal flags).
  */
@@ -11,7 +32,7 @@ const sanitizeUser = (user) => ({
   username:          user.username,
   email:             user.email,
   phone:             user.phone,
-  avatar:            user.avatar,
+  avatar:            normalizeAvatarUrl(user.avatar),
   bio:               user.bio,
   website:           user.website,
   location:          user.location,
@@ -162,9 +183,30 @@ const googleAuth = async ({ email, fullName, avatar, googleId }) => {
   const cleanEmail = String(email).trim().toLowerCase();
   let user = await User.findOne({ email: cleanEmail });
 
+  const incomingAvatar = normalizeAvatarUrl(avatar);
+
   if (user) {
     let updated = false;
-    if (avatar && !user.avatar) { user.avatar = avatar; updated = true; }
+    const currentAvatar = normalizeAvatarUrl(user.avatar);
+    if (currentAvatar !== user.avatar) {
+      user.avatar = currentAvatar;
+      updated = true;
+    }
+    const isCustomUploadedAvatar = currentAvatar.startsWith('/uploads/') || currentAvatar.includes('cloudinary.com');
+    if (
+      incomingAvatar &&
+      !isPlaceholderAvatar(incomingAvatar) &&
+      (!currentAvatar || isPlaceholderAvatar(currentAvatar) || !isCustomUploadedAvatar)
+    ) {
+      if (user.avatar !== incomingAvatar) {
+        user.avatar = incomingAvatar;
+        updated = true;
+      }
+    }
+    if (fullName && !user.fullName) {
+      user.fullName = fullName;
+      updated = true;
+    }
     if (updated) {
       await user.save().catch(() => null);
     }
@@ -185,7 +227,7 @@ const googleAuth = async ({ email, fullName, avatar, googleId }) => {
       username,
       email: cleanEmail,
       password: hashedPassword,
-      avatar: avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(rawName)}&background=0D8ABC&color=fff`,
+      avatar: incomingAvatar || '',
       role,
       plan: 'free',
       isVerified: true,

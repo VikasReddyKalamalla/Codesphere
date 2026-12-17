@@ -13,6 +13,7 @@ import { duplicateSessionAPI, archiveSessionAPI } from '../services/sessionAPI.j
 import { SessionRequestModal } from '../components/SessionRequestModal.jsx';
 import { uploadCertificateAPI } from '../../profile/services/profileAPI.js';
 import { socket } from '../../../socket/socket.js';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const Sessions = () => {
   const navigate = useNavigate();
@@ -466,15 +467,12 @@ export const Sessions = () => {
 
                     <div className="flex justify-between items-center">
                       <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
-                          {session.host?.avatar ? (
-                            <img src={session.host.avatar} alt={session.host.fullName} className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-xs font-black text-[#04AA6D] dark:text-emerald-400">
-                              {session.host?.fullName?.charAt(0)}
-                            </div>
-                          )}
-                        </div>
+                        <Avatar
+                          src={session.host?.avatar}
+                          alt={session.host?.fullName || 'Host'}
+                          size="xs"
+                          imgClassName="w-7 h-7"
+                        />
                         <span className="text-[10px] font-bold text-slate-700 dark:text-slate-300">{session.host?.fullName}</span>
                       </div>
 

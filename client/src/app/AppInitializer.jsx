@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
 import { authSuccess } from '@features/auth/redux/authSlice.js';
+import { fetchCurrentUserThunk } from '@features/auth/redux/authThunk.js';
 import { getToken, getUser, isAuthValid, removeToken, removeUser } from '@features/auth/utils/authHelpers.js';
 
 export const AppInitializer = ({ children }) => {
@@ -20,6 +21,7 @@ export const AppInitializer = ({ children }) => {
   useEffect(() => {
     if (initialized.token && initialized.user) {
       dispatch(authSuccess({ token: initialized.token, user: initialized.user }));
+      dispatch(fetchCurrentUserThunk());
     }
   }, [dispatch, initialized]);
 

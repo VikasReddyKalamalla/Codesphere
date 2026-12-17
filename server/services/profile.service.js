@@ -1,3 +1,4 @@
+const path = require('path');
 const User = require('../models/User');
 const Certificate = require('../models/Certificate');
 const { getUserContributions } = require('./activity.service');
@@ -31,9 +32,23 @@ const updateProfile = async (userId, data = {}) => {
   return updated;
 };
 
+const toPublicUploadUrl = (file, folderName) => {
+  if (!file) return '';
+  if (file.path && (file.path.startsWith('http://') || file.path.startsWith('https://'))) {
+    return file.path;
+  }
+  if (file.filename) {
+    return `/uploads/${folderName}/${file.filename}`;
+  }
+  const normalized = String(file.path || '').replace(/\\/g, '/');
+  const idx = normalized.lastIndexOf('/uploads/');
+  if (idx !== -1) return normalized.slice(idx);
+  return `/${normalized.replace(/^\/+/, '')}`;
+};
+
 const uploadAvatar = async (userId, file) => {
   if (!file) throw Object.assign(new Error('No file uploaded'), { statusCode: 400 });
-  const avatarUrl = `/${file.path.replace(/\\/g, '/')}`;
+  const avatarUrl = toPublicUploadUrl(file, 'avatar');
   return User.findByIdAndUpdate(userId, { avatar: avatarUrl }, { new: true }).select('-password');
 };
 
@@ -59,7 +74,7 @@ const getPublicProfile = async (username) => {
 const uploadCertificate = async (userId, data, file) => {
   if (!file) throw Object.assign(new Error('No certificate file uploaded'), { statusCode: 400 });
 
-  const certificateUrl = `/${file.path.replace(/\\/g, '/')}`;
+  const certificateUrl = toPublicUploadUrl(file, 'certificate');
 
   const cert = await Certificate.create({
     userId,

@@ -22,13 +22,17 @@ export const NavbarProfile = ({ user, onLogout }) => {
   return (
     <div ref={dropdownRef} className="relative select-none">
       <button onClick={() => setIsOpen(!isOpen)} className="focus:outline-none flex items-center">
-        <Avatar src={user.avatar} alt={user.name || 'User'} size="sm" />
+        <Avatar
+          src={user.avatar || user.photoURL}
+          alt={user.fullName || user.displayName || user.name || user.email || 'User'}
+          size="sm"
+        />
       </button>
 
       {isOpen && (
         <div className="absolute right-0 top-[calc(100%+8px)] w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg z-50 py-1.5 animate-scale-in">
           <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800">
-            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{user.name}</p>
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">{user.fullName || user.displayName || user.name || 'User'}</p>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{user.email}</p>
           </div>
           <div className="py-1">

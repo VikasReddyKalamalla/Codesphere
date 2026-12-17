@@ -10,6 +10,7 @@ import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 
 import { socket } from '../../../socket/socket.js';
+import { getInitialsAvatarDataUri, resolveAvatarSrc } from '@utils/avatar.js';
 
 export const Users = () => {
   const navigate = useNavigate();
@@ -606,8 +607,13 @@ export const Users = () => {
                       <div className="flex items-center gap-3">
                         <div className="relative w-9 h-9 rounded-full overflow-hidden border border-slate-200 shrink-0">
                           <img
-                            src={u.avatar || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=80&h=80&q=80'}
+                            src={resolveAvatarSrc(u.avatar, u.fullName || u.username || 'User')}
                             alt={u.fullName}
+                            referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = getInitialsAvatarDataUri(u.fullName || u.username || 'User');
+                            }}
                             className="w-full h-full object-cover"
                           />
                           {u.isOnline && (
@@ -752,8 +758,13 @@ export const Users = () => {
               <div className="flex items-center gap-4 bg-slate-50 border border-slate-100 rounded-2xl p-4 mb-6">
                 <div className="w-12 h-12 rounded-full overflow-hidden border border-slate-200">
                   <img
-                    src={activeUser.personal.avatar || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=80&h=80&q=80'}
+                    src={resolveAvatarSrc(activeUser.personal.avatar, activeUser.personal.fullName || activeUser.personal.username || 'User')}
                     alt="avatar"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = getInitialsAvatarDataUri(activeUser.personal.fullName || activeUser.personal.username || 'User');
+                    }}
                     className="w-full h-full object-cover"
                   />
                 </div>

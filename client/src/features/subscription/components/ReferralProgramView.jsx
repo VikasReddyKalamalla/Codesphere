@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Share2, Copy, Check, Trophy } from 'lucide-react';
 import { selectReferralData } from '../redux';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const ReferralProgramView = () => {
   const referralData = useSelector(selectReferralData);
@@ -76,7 +77,7 @@ export const ReferralProgramView = () => {
               <div key={idx} className="py-3 flex items-center justify-between">
                 <div className="flex items-center gap-3">
                   <span className="font-mono font-bold text-slate-500 dark:text-slate-400 w-4">#{user.rank || idx + 1}</span>
-                  <img src={user.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.name}`} alt={user.name} className="w-7 h-7 rounded-full object-cover" />
+                  <Avatar src={user.avatar} alt={user.name || 'Advocate'} size="xs" imgClassName="w-7 h-7" />
                   <span className="text-slate-900 dark:text-white font-semibold">{user.name}</span>
                 </div>
                 <div className="flex items-center gap-4">

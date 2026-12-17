@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { FiGithub as Github, FiLinkedin as Linkedin, FiTwitter as Twitter } from 'react-icons/fi';
 import { fetchPublicProfileAPI } from '../services/profileAPI';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const PublicProfilePage = () => {
   const { username } = useParams();
@@ -75,10 +76,13 @@ export const PublicProfilePage = () => {
             <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5 flex-1 min-w-0">
               <div className="relative shrink-0 -mt-12 sm:-mt-16">
                 <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden border-4 border-white dark:border-slate-900 bg-slate-100 dark:bg-slate-800 flex items-center justify-center shadow-xl">
-                  {displayAvatar
-                    ? <img src={displayAvatar} alt={displayName} className="w-full h-full object-cover" />
-                    : <span className="text-2xl sm:text-3xl font-extrabold text-slate-800 dark:text-white">{displayName.slice(0, 2).toUpperCase()}</span>
-                  }
+                  <Avatar
+                    src={displayAvatar}
+                    alt={displayName}
+                    size="full"
+                    className="w-full h-full"
+                    imgClassName="w-full h-full border-0 text-2xl sm:text-3xl font-extrabold"
+                  />
                 </div>
               </div>
               <div className="pt-2 sm:pt-0 flex-1 min-w-0">

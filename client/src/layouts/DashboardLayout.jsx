@@ -12,6 +12,7 @@ import toast from 'react-hot-toast';
 import Logo from '../components/Logo.jsx';
 import { ThemeContext } from '../providers/ThemeProvider.jsx';
 import FriendsSidebar from '../features/network/components/FriendsSidebar.jsx';
+import { getInitialsAvatarDataUri, resolveAvatarSrc } from '../utils/avatar.js';
 
 const studentNavItems = [
   { name: 'Dashboard',    path: '/dashboard',    icon: LayoutDashboard },
@@ -147,9 +148,14 @@ export default function DashboardLayout() {
               className="flex items-center gap-2.5 min-w-0 flex-1 text-left p-1 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <img 
-                src={user?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${user?.fullName || 'User'}`} 
-                alt="Avatar" 
-                className="w-8 h-8 rounded-full border border-slate-200 dark:border-slate-700 shrink-0" 
+                src={resolveAvatarSrc(user?.avatar || user?.photoURL, user?.fullName || user?.displayName || user?.username || user?.email || 'User')}
+                alt={user?.fullName || 'Avatar'}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = getInitialsAvatarDataUri(user?.fullName || user?.displayName || user?.username || user?.email || 'User');
+                }}
+                className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0" 
               />
               {sidebarOpen && (
                 <div className="min-w-0 flex flex-col">
@@ -264,8 +270,13 @@ export default function DashboardLayout() {
                 className="relative flex items-center justify-center p-0.5 rounded-full hover:ring-2 hover:ring-[#04AA6D] transition-all cursor-pointer"
               >
                 <img 
-                  src={user?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${user?.fullName || 'User'}`} 
-                  alt="Profile" 
+                  src={resolveAvatarSrc(user?.avatar || user?.photoURL, user?.fullName || user?.displayName || user?.username || user?.email || 'User')}
+                  alt={user?.fullName || 'Profile'}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = getInitialsAvatarDataUri(user?.fullName || user?.displayName || user?.username || user?.email || 'User');
+                  }}
                   className="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800"
                 />
               </button>

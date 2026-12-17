@@ -11,6 +11,7 @@ import {
 import { FiGithub as Github, FiLinkedin as Linkedin } from 'react-icons/fi';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
+import { getInitialsAvatarDataUri, resolveAvatarSrc } from '@utils/avatar.js';
 
 export default function AdminUserDetail() {
   const { userId } = useParams();
@@ -119,8 +120,13 @@ export default function AdminUserDetail() {
             {/* Avatar Photo */}
             <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-slate-100 mx-auto mt-4 shrink-0 shadow-sm">
               <img
-                src={personal.avatar || 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&w=120&h=120&q=80'}
+                src={resolveAvatarSrc(personal.avatar, personal.fullName || personal.username || 'User')}
                 alt={personal.fullName}
+                referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.onerror = null;
+                  e.currentTarget.src = getInitialsAvatarDataUri(personal.fullName || personal.username || 'User');
+                }}
                 className="w-full h-full object-cover"
               />
             </div>

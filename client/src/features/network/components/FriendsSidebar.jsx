@@ -9,6 +9,7 @@ import {
   getFriendsListAPI 
 } from '../services/networkAPI';
 import { socket } from '../../../socket/socket';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const FriendsSidebar = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState('friends'); // 'friends', 'requests', 'search'
@@ -160,17 +161,12 @@ export const FriendsSidebar = ({ isOpen, onClose }) => {
               ) : (
                 friends.map(f => (
                   <div key={f._id} className="flex items-center gap-3 p-2 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-xl transition-colors group cursor-pointer border border-transparent dark:hover:border-slate-700">
-                    <div className="relative">
-                      {f.avatar ? (
-                        <img src={f.avatar} className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700" alt={f.username} />
-                      ) : (
-                        <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center font-bold text-slate-600 dark:text-slate-300 uppercase text-xs">
-                          {f.username[0]}
-                        </div>
-                      )}
-                      {/* Placeholder for online presence dot */}
-                      <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-emerald-500 border-2 border-white dark:border-slate-900 rounded-full" />
-                    </div>
+                    <Avatar
+                      src={f.avatar}
+                      alt={f.fullName || f.username || 'Friend'}
+                      size="md"
+                      status="online"
+                    />
                     <div>
                       <h4 className="text-sm font-bold text-slate-800 dark:text-white truncate">{f.fullName}</h4>
                       <p className="text-[10px] font-mono text-slate-500">@{f.username}</p>

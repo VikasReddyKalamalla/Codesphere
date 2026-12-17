@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { selectProfileSettings, saveSettingsSectionThunk, updateSectionState } from '../redux';
 import { uploadAvatarAPI } from '@features/profile/services/profileAPI.js';
 import { updateUser } from '@features/auth/redux/authSlice.js';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const ProfileSection = () => {
   const dispatch = useDispatch();
@@ -50,11 +51,13 @@ export const ProfileSection = () => {
           <img src={profile.coverImageUrl} alt="Cover" className="w-full h-full object-cover opacity-60" />
           <div className="absolute bottom-3 left-4 flex items-center gap-4">
             <div className="w-16 h-16 rounded-full border-2 border-white dark:border-slate-900 overflow-hidden shadow-lg bg-slate-800 flex items-center justify-center">
-              {profile.avatarUrl ? (
-                <img src={profile.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-xl font-bold text-white uppercase">{(user?.fullName || 'U').slice(0, 2).toUpperCase()}</span>
-              )}
+              <Avatar
+                src={profile.avatarUrl || user?.avatar || user?.photoURL}
+                alt={user?.fullName || user?.name || 'User'}
+                size="full"
+                className="w-full h-full"
+                imgClassName="w-full h-full border-0 text-xl font-bold"
+              />
             </div>
             <button
               type="button"

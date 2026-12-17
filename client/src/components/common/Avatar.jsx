@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import clsx from 'clsx';
+import { getInitials, normalizeAvatarUrl } from '@utils/avatar.js';
 
 export const Avatar = ({
   src,
@@ -7,14 +8,23 @@ export const Avatar = ({
   size = 'md',
   status = null,
   className = '',
+  imgClassName = '',
   ...props
 }) => {
+  const normalizedSrc = normalizeAvatarUrl(src);
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [normalizedSrc]);
+
   const sizes = {
     xs: 'w-6 h-6 text-[10px]',
     sm: 'w-8 h-8 text-xs',
     md: 'w-10 h-10 text-sm',
     lg: 'w-14 h-14 text-lg',
     xl: 'w-20 h-20 text-2xl',
+    full: 'w-full h-full text-xl',
   };
 
   const statusColors = {
@@ -24,26 +34,25 @@ export const Avatar = ({
     busy: 'bg-rose-500',
   };
 
-  const initials = alt
-    .split(' ')
-    .map((n) => n[0])
-    .slice(0, 2)
-    .join('')
-    .toUpperCase();
+  const initials = getInitials(alt);
+  const showImage = Boolean(normalizedSrc) && !imgError;
 
   return (
     <div className={clsx('relative inline-flex shrink-0 select-none', className)} {...props}>
-      {src ? (
+      {showImage ? (
         <img
-          src={src}
+          src={normalizedSrc}
           alt={alt}
-          className={clsx('rounded-full object-cover border border-slate-100 dark:border-slate-850', sizes[size])}
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className={clsx('rounded-full object-cover border border-slate-100 dark:border-slate-850', sizes[size] || sizes.md, imgClassName)}
         />
       ) : (
         <div
           className={clsx(
-            'rounded-full bg-slate-150 text-slate-750 dark:bg-slate-800 dark:text-slate-200 font-semibold flex items-center justify-center border border-slate-200 dark:border-slate-700',
-            sizes[size]
+            'rounded-full bg-[#04AA6D]/15 text-[#04AA6D] dark:bg-emerald-950/60 dark:text-emerald-300 font-bold flex items-center justify-center border border-[#04AA6D]/25 dark:border-emerald-700/40',
+            sizes[size] || sizes.md,
+            imgClassName
           )}
         >
           {initials}

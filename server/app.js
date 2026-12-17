@@ -205,7 +205,7 @@ const staticOptions = {
   etag: true
 };
 
-app.use('/uploads', express.static('uploads', staticOptions));
+app.use('/uploads', express.static(require('path').join(__dirname, 'uploads'), staticOptions));
 
 app.use(
   '/preview',

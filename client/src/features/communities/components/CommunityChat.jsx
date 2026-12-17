@@ -8,6 +8,7 @@ import {
   FileText, CornerDownRight, X, ArrowDown
 } from 'lucide-react';
 import { useCommunityChat } from '../hooks/useCommunityChat.js';
+import { Avatar } from '@components/common/Avatar.jsx';
 import {
   fetchCommunityChannelsAPI,
   createChannelAPI,
@@ -374,14 +375,12 @@ export const CommunityChat = ({ communityId, communityName }) => {
                         : 'hover:bg-slate-800/50 text-slate-300'
                     }`}
                   >
-                    <div className="relative w-8 h-8 rounded-full bg-slate-800 flex items-center justify-center flex-shrink-0 border border-slate-700">
-                      {other.avatar ? (
-                        <img src={other.avatar} alt="" className="w-full h-full rounded-full object-cover" />
-                      ) : (
-                        <User className="w-4 h-4 text-slate-400" />
-                      )}
-                      <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-slate-900"></span>
-                    </div>
+                    <Avatar
+                      src={other.avatar}
+                      alt={other.fullName || other.username || 'Developer'}
+                      size="sm"
+                      status="online"
+                    />
                     <div className="overflow-hidden flex-1">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-bold truncate">{chat.isGroup ? chat.groupName : (other.fullName || other.username || 'Developer')}</span>
@@ -518,12 +517,8 @@ export const CommunityChat = ({ communityId, communityName }) => {
                   className={`group flex gap-3 max-w-[85%] ${isMe ? 'ml-auto flex-row-reverse' : 'mr-auto'}`}
                 >
                   {/* Sender Avatar */}
-                  <div className="flex-shrink-0 w-8 h-8 rounded-full overflow-hidden border border-slate-700 bg-slate-800 flex items-center justify-center text-xs font-bold mt-1">
-                    {senderAvatar ? (
-                      <img src={senderAvatar} alt={senderName} className="w-full h-full object-cover" />
-                    ) : (
-                      <User className="w-4 h-4 text-slate-400" />
-                    )}
+                  <div className="flex-shrink-0 mt-1">
+                    <Avatar src={senderAvatar} alt={senderName} size="sm" />
                   </div>
 
                   {/* Message Bubble Container */}
@@ -767,14 +762,12 @@ export const CommunityChat = ({ communityId, communityName }) => {
                     }
                   }}
                 >
-                  <div className="relative w-8 h-8 rounded-full bg-slate-800 border border-slate-700 overflow-hidden flex-shrink-0">
-                    {user.avatar ? (
-                      <img src={user.avatar} alt={user.fullName} className="w-full h-full object-cover" />
-                    ) : (
-                      <User className="w-4 h-4 text-slate-400 m-auto mt-2" />
-                    )}
-                    <span className="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-slate-900"></span>
-                  </div>
+                  <Avatar
+                    src={user.avatar}
+                    alt={user.fullName || user.username || 'Developer'}
+                    size="sm"
+                    status="online"
+                  />
                   <div className="overflow-hidden">
                     <p className="text-xs font-bold text-slate-200 truncate">{user.fullName || user.username}</p>
                     <p className="text-[10px] text-slate-400 font-mono truncate">@{user.username || 'user'}</p>

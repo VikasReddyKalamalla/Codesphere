@@ -1,5 +1,6 @@
 import React from 'react';
 import { Trophy, Sparkles, Award, CheckCircle2, TrendingUp, Cpu, Flame, Star } from 'lucide-react';
+import { Avatar } from '@components/common/Avatar.jsx';
 
 export const TestRightSidebar = ({ leaderboard = [], onSelectUser }) => {
   return (
@@ -39,7 +40,7 @@ export const TestRightSidebar = ({ leaderboard = [], onSelectUser }) => {
                   }`}>
                     {u.rank || idx + 1}
                   </span>
-                  <img src={u.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.name}`} alt={u.name} className="w-8 h-8 rounded-full object-cover border border-[#04AA6D]/40" />
+                  <Avatar src={u.avatar} alt={u.name || 'User'} size="sm" imgClassName="w-8 h-8 border-[#04AA6D]/40" />
                   <div className="flex flex-col">
                     <span className="font-bold text-slate-900 dark:text-slate-100 leading-tight">{u.name}</span>
                     <span className="text-[10px] text-slate-500 dark:text-slate-400 font-mono">{u.xp || `${u.score}% pts`}</span>

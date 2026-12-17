@@ -18,6 +18,7 @@ import {
 } from '../redux/communitySelectors.js';
 import { CreatePost } from '../components/CreatePost.jsx';
 import { PostCard } from '../components/PostCard.jsx';
+import { Avatar } from '@components/common/Avatar.jsx';
 import { CommunityChat } from '../components/CommunityChat.jsx';
 import { CommunityMembers } from '../components/CommunityMembers.jsx';
 import { CommunitySidebar } from '../components/CommunitySidebar.jsx';
@@ -369,24 +370,24 @@ export const CommunityDetails = () => {
                 
                 <div className="flex flex-col gap-3 font-mono text-[9px] text-slate-400 dark:text-slate-550 uppercase">
                   <div className="flex items-center gap-2">
-                    <div className="w-5.5 h-5.5 rounded-full overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-955 flex items-center justify-center shrink-0">
-                      {community.owner?.avatar ? (
-                        <img src={community.owner.avatar} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-[8px] font-bold text-slate-500 uppercase">
-                          {(community.owner?.fullName || 'U').slice(0, 2).toUpperCase()}
-                        </span>
-                      )}
-                    </div>
+                    <Avatar
+                      src={community.owner?.avatar}
+                      alt={community.owner?.fullName || 'Owner'}
+                      size="xs"
+                      imgClassName="w-5.5 h-5.5"
+                    />
                     <span className="text-slate-700 dark:text-slate-350 font-bold">{community.owner?.fullName}</span>
                     <span className="text-[7px] bg-indigo-50 dark:bg-indigo-950/45 text-indigo-650 dark:text-indigo-400 px-1 py-0.2 rounded border border-indigo-100 dark:border-indigo-500/10 font-bold tracking-wide uppercase">Owner</span>
                   </div>
 
                   {(community.moderatorsDetails || community.moderators || []).filter((m) => typeof m === 'object').map((mod) => (
                     <div key={mod._id} className="flex items-center gap-2">
-                      <div className="w-5.5 h-5.5 rounded-full overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 flex items-center justify-center shrink-0">
-                        <img src={mod.avatar} className="w-full h-full object-cover" />
-                      </div>
+                      <Avatar
+                        src={mod.avatar}
+                        alt={mod.fullName || 'Moderator'}
+                        size="xs"
+                        imgClassName="w-5.5 h-5.5"
+                      />
                       <span className="text-slate-700 dark:text-slate-350 font-bold">{mod.fullName}</span>
                       <span className="text-[7px] bg-emerald-50 dark:bg-emerald-950/45 text-emerald-600 dark:text-emerald-400 px-1 py-0.2 rounded border border-emerald-100 dark:border-emerald-500/10 font-bold tracking-wide uppercase">Mod</span>
                     </div>
