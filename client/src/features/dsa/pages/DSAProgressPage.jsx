@@ -61,7 +61,7 @@ export default function DSAProgressPage() {
         <div className="space-y-2">
           {data?.recentlySolved?.map((item, idx) => (
             <div key={idx} className="flex items-center justify-between p-3 bg-zinc-950 rounded-xl border border-zinc-800/80">
-              <span className="text-xs font-medium text-zinc-200">{item.problemId?.title}</span>
+              <span className="text-xs font-medium text-zinc-200">{item.problemId?.title || item.title || 'Solved Problem'}</span>
               <span className="text-[10px] uppercase font-bold text-emerald-400">Solved</span>
             </div>
           ))}

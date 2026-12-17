@@ -33,8 +33,11 @@ export const CreateEventModal = ({ onClose, onSubmit }) => {
     setFormData(prev => ({ ...prev, [name]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!formData.title.trim()) {
       toast.error('Event title is required');
       return;
@@ -48,9 +51,18 @@ export const CreateEventModal = ({ onClose, onSubmit }) => {
       maxParticipants: Number(formData.maxParticipants),
     };
 
-    onSubmit && onSubmit(payload);
-    toast.success('Event published successfully to CodeSphere!');
-    onClose();
+    setSubmitting(true);
+    try {
+      if (onSubmit) {
+        await onSubmit(payload);
+      }
+      toast.success('Event published successfully to CodeSphere!');
+      onClose();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to publish event');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

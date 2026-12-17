@@ -68,18 +68,30 @@ export const WorkspaceDashboard: React.FC<WorkspaceDashboardProps> = ({
 
   const handleDelete = (id: string, name: string) => {
     if (confirm(`Are you sure you want to delete workspace "${name}"?`)) {
-      deleteWorkspaceMetadata(id);
+      deleteWorkspaceMetadata(id, name);
       setWorkspaces(getSavedWorkspaces());
     }
   };
 
   const handleDuplicate = (ws: WorkspaceMetadata) => {
     const dupName = `${ws.name} (Copy)`;
+    let copiedFiles = files;
+    try {
+      const savedRaw =
+        localStorage.getItem(`codesphere_ws_${ws.name}_files`) ||
+        localStorage.getItem(`codesphere_ws_files_${ws.name}`);
+      if (savedRaw) {
+        const parsed = JSON.parse(savedRaw);
+        if (Array.isArray(parsed)) copiedFiles = parsed;
+      }
+      localStorage.setItem(`codesphere_ws_${dupName}_files`, JSON.stringify(copiedFiles));
+    } catch {}
+
     const dupWs: WorkspaceMetadata = {
       id: `ws_${Date.now()}`,
       name: dupName,
       updatedAt: new Date().toLocaleDateString(),
-      fileCount: files.length,
+      fileCount: copiedFiles.length,
     };
     saveWorkspaceMetadata(dupWs);
     setWorkspaces(getSavedWorkspaces());

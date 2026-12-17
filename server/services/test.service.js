@@ -1,6 +1,18 @@
 const Test             = require('../models/Test');
+const Question         = require('../models/Question');
 const QuestionCategory = require('../models/QuestionCategory');
+const TestAttempt      = require('../models/TestAttempt');
+const Leaderboard      = require('../models/Leaderboard');
+const TestBookmark     = require('../models/TestBookmark');
 const { getPagination }  = require('../utils/pagination');
+
+const safePopulateCategory = async (queryOrDoc) => {
+  try {
+    return await queryOrDoc.populate('category', 'name icon color');
+  } catch {
+    return queryOrDoc;
+  }
+};
 
 const createError = (message, statusCode) => {
   const err = new Error(message);
@@ -51,21 +63,35 @@ const getAllTests = async (query) => {
   else if (sortBy === 'newest') sortOptions.createdAt = -1;
   else sortOptions[sortBy] = sortOrder;
 
-  const tests = await Test.find(filter)
-    .populate('instructor', 'fullName avatar')
-    .populate('category', 'name icon color')
-    .sort(sortOptions)
-    .skip(skip)
-    .limit(meta.limit);
+  let tests;
+  try {
+    tests = await Test.find(filter)
+      .populate('instructor', 'fullName avatar')
+      .populate('category', 'name icon color')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(meta.limit);
+  } catch {
+    tests = await Test.find(filter)
+      .populate('instructor', 'fullName avatar')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(meta.limit);
+  }
 
   return { ...meta, tests };
 };
 
 // ─── GET TEST BY ID ───────────────────────────────────────────────────────────
 const getTestById = async (id) => {
-  const test = await Test.findById(id)
-    .populate('instructor', 'fullName avatar bio')
-    .populate('category', 'name icon color');
+  let test;
+  try {
+    test = await Test.findById(id)
+      .populate('instructor', 'fullName avatar bio')
+      .populate('category', 'name icon color');
+  } catch {
+    test = await Test.findById(id).populate('instructor', 'fullName avatar bio');
+  }
 
   if (!test) throw createError('Test not found', 404);
 
@@ -77,9 +103,14 @@ const getTestById = async (id) => {
 
 // ─── GET TEST BY SLUG ─────────────────────────────────────────────────────────
 const getTestBySlug = async (slug) => {
-  const test = await Test.findOne({ slug })
-    .populate('instructor', 'fullName avatar bio')
-    .populate('category', 'name icon color');
+  let test;
+  try {
+    test = await Test.findOne({ slug })
+      .populate('instructor', 'fullName avatar bio')
+      .populate('category', 'name icon color');
+  } catch {
+    test = await Test.findOne({ slug }).populate('instructor', 'fullName avatar bio');
+  }
 
   if (!test) throw createError('Test not found', 404);
 
@@ -91,16 +122,67 @@ const getTestBySlug = async (slug) => {
 
 // ─── CREATE TEST ──────────────────────────────────────────────────────────────
 const createTest = async (body, userId) => {
-  const { title, duration } = body;
+  const { title, duration, questions: rawQuestions, ...rest } = body;
   if (!title)    throw createError('Test title is required', 400);
   if (!duration) throw createError('Test duration is required', 400);
 
-  if (body.category) {
-    const cat = await QuestionCategory.findById(body.category);
-    if (!cat) throw createError('Category not found', 404);
+  let resolvedCategory = rest.category;
+  if (resolvedCategory) {
+    if (/^[0-9a-fA-F]{24}$/.test(String(resolvedCategory))) {
+      const cat = await QuestionCategory.findById(resolvedCategory);
+      if (!cat) throw createError('Category not found', 404);
+    } else {
+      const cat = await QuestionCategory.findOne({
+        $or: [
+          { slug: String(resolvedCategory).toLowerCase() },
+          { name: new RegExp(`^${String(resolvedCategory).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') },
+        ],
+      }).catch(() => null);
+      if (cat) resolvedCategory = cat._id;
+    }
   }
 
-  return Test.create({ ...body, instructor: userId });
+  const questionDocs = Array.isArray(rawQuestions) ? rawQuestions : [];
+  const hasQuestions = questionDocs.length > 0;
+  const computedMarks = hasQuestions
+    ? questionDocs.reduce((sum, q) => sum + (Number(q.marks) || 1), 0)
+    : Number(rest.totalMarks) || 100;
+
+  const isPublished = rest.isPublished !== undefined ? Boolean(rest.isPublished) : hasQuestions;
+  const status = rest.status || (isPublished ? 'published' : 'draft');
+
+  const test = await Test.create({
+    ...rest,
+    title,
+    duration,
+    category: resolvedCategory,
+    instructor: userId,
+    totalQuestions: hasQuestions ? questionDocs.length : Number(rest.totalQuestions) || 0,
+    totalMarks: computedMarks,
+    isPublished,
+    status,
+  });
+
+  if (hasQuestions) {
+    const createdQuestions = questionDocs.map((q, idx) => ({
+      testId: test._id,
+      questionTitle: q.questionTitle || q.title || `Question ${idx + 1}`,
+      questionDescription: q.questionDescription || q.description || '',
+      questionType: q.questionType || q.type || 'mcq',
+      options: Array.isArray(q.options) ? q.options : [],
+      correctAnswer:
+        q.correctAnswer !== undefined && Array.isArray(q.options) && q.options[Number(q.correctAnswer)] !== undefined
+          ? q.options[Number(q.correctAnswer)]
+          : String(q.correctAnswer ?? ''),
+      imageUrl: q.imageUrl || '',
+      codeSnippet: q.codeSnippet || '',
+      marks: Number(q.marks) || 1,
+      orderIndex: idx + 1,
+    }));
+    await Question.insertMany(createdQuestions);
+  }
+
+  return test;
 };
 
 // ─── UPDATE TEST ──────────────────────────────────────────────────────────────
@@ -114,9 +196,14 @@ const updateTest = async (id, body, userId, userRole) => {
 
   delete body.instructor;
 
-  return Test.findByIdAndUpdate(id, body, { new: true, runValidators: true })
-    .populate('instructor', 'fullName avatar')
-    .populate('category', 'name icon color');
+  try {
+    return await Test.findByIdAndUpdate(id, body, { new: true, runValidators: true })
+      .populate('instructor', 'fullName avatar')
+      .populate('category', 'name icon color');
+  } catch {
+    return await Test.findByIdAndUpdate(id, body, { new: true, runValidators: true })
+      .populate('instructor', 'fullName avatar');
+  }
 };
 
 // ─── DELETE TEST ──────────────────────────────────────────────────────────────
@@ -127,6 +214,13 @@ const deleteTest = async (id, userId, userRole) => {
   if (test.instructor.toString() !== userId.toString() && userRole !== 'admin') {
     throw createError('You are not authorized to delete this test', 403);
   }
+
+  await Promise.all([
+    Question.deleteMany({ testId: id }),
+    TestAttempt.deleteMany({ testId: id }),
+    Leaderboard.deleteMany({ testId: id }),
+    TestBookmark.deleteMany({ testId: id }),
+  ]);
 
   await test.deleteOne();
 };
@@ -212,18 +306,59 @@ const getTestAnalytics = async (id, userId, userRole) => {
 };
 
 // ─── GET LEADERBOARD ─────────────────────────────────────────────────────────
-const getLeaderboard = async () => {
+const getLeaderboard = async (query = {}) => {
+  const { filter = 'all' } = query;
   const User = require('../models/User');
+
+  const dateFilter = {};
+  if (filter === 'weekly') {
+    dateFilter.submittedAt = { $gte: new Date(Date.now() - 7 * 86400000) };
+  } else if (filter === 'monthly') {
+    dateFilter.submittedAt = { $gte: new Date(Date.now() - 30 * 86400000) };
+  }
+
+  const attemptAgg = await Leaderboard.aggregate([
+    ...(Object.keys(dateFilter).length ? [{ $match: dateFilter }] : []),
+    {
+      $group: {
+        _id: '$userId',
+        totalScore: { $sum: '$score' },
+        avgPercentage: { $avg: '$percentage' },
+      },
+    },
+    { $sort: { totalScore: -1, avgPercentage: -1 } },
+    { $limit: 20 },
+  ]).catch(() => []);
+
+  if (attemptAgg.length > 0) {
+    const users = await User.find({ _id: { $in: attemptAgg.map((a) => a._id) } })
+      .select('fullName avatar email achievementPoints')
+      .lean();
+    const userMap = Object.fromEntries(users.map((u) => [String(u._id), u]));
+
+    return attemptAgg.map((entry, idx) => {
+      const u = userMap[String(entry._id)];
+      const displayName = u?.fullName || u?.email?.split('@')[0] || 'Developer';
+      return {
+        rank: idx + 1,
+        name: displayName,
+        xp: `${u?.achievementPoints || Math.round(entry.totalScore)} XP`,
+        score: Math.round(entry.avgPercentage || 0),
+        avatar: u?.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(displayName)}`,
+      };
+    });
+  }
+
   const topUsers = await User.find({ isActive: true })
     .select('fullName avatar role achievementPoints dayStreak email')
     .sort({ achievementPoints: -1, createdAt: 1 })
-    .limit(5);
+    .limit(20);
 
   return topUsers.map((u, idx) => ({
     rank: idx + 1,
     name: u.fullName || u.email.split('@')[0],
     xp: `${u.achievementPoints || 0} XP`,
-    score: Math.max(70, Math.min(99, 99 - idx * 4)),
+    score: u.achievementPoints > 0 ? Math.min(100, Math.round((u.achievementPoints / (topUsers[0]?.achievementPoints || 1)) * 100)) : 0,
     avatar: u.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.fullName || u.email}`,
   }));
 };

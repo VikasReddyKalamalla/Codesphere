@@ -20,6 +20,7 @@ import { CreateEventModal } from '../components/CreateEventModal.jsx';
 import toast from 'react-hot-toast';
 
 import { socket } from '../../../socket/socket.js';
+import { fetchEventByIdAPI } from '../services/eventAPI.js';
 
 import {
   fetchEventsThunk,
@@ -97,7 +98,26 @@ export const Events = () => {
     };
   }, [dispatch]);
 
-  const handleSelectEvent = (event) => {
+  const handleSelectEvent = async (event) => {
+    const id = event?._id || event?.id;
+    if (event && !event._id && id) {
+      try {
+        const res = await fetchEventByIdAPI(id);
+        const full = res?.data?.event || res?.event || res?.data || res;
+        if (full && full._id) {
+          setSelectedEvent(full);
+          return;
+        }
+      } catch {
+        // Fallback to marker object with normalized _id
+      }
+      setSelectedEvent({
+        ...event,
+        _id: id,
+        registeredParticipants: event.registeredParticipants ?? event.registeredCount ?? 0,
+      });
+      return;
+    }
     setSelectedEvent(event);
   };
 
@@ -122,8 +142,8 @@ export const Events = () => {
     }
   };
 
-  const handleCreateSubmit = (newEventData) => {
-    dispatch(createEventThunk(newEventData));
+  const handleCreateSubmit = async (newEventData) => {
+    await dispatch(createEventThunk(newEventData));
   };
 
   const currentUser = useSelector(state => state.auth?.user);

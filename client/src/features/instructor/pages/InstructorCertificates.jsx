@@ -1,42 +1,114 @@
-import React, { useState } from 'react';
-import { Award, Plus, Search, CheckCircle2, Download, ShieldCheck, ExternalLink, X, UserCheck, Calendar } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Award, Plus, Search, CheckCircle2, Download, ShieldCheck, ExternalLink, X, UserCheck, Calendar, Ban } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { BackButton } from '@components/common/BackButton.jsx';
+import apiClient from '@services/axios.js';
 
 export default function InstructorCertificatesPage() {
-  const [certs, setCerts] = useState([
-    { id: 'CERT-CS-8921', student: 'Sarah Jenkins', course: 'React 19 System Architecture', date: 'August 4, 2026', status: 'Issued', verificationHash: 'a89f21b7c01d94e62' },
-    { id: 'CERT-CS-4310', student: 'James Miller', course: 'Python System Compilers', date: 'August 1, 2026', status: 'Issued', verificationHash: 'f43109a12b4e87c90' }
-  ]);
-
+  const [certs, setCerts] = useState([]);
+  const [students, setStudents] = useState([]);
+  const [courses, setCourses] = useState([]);
   const [previewCertModal, setPreviewCertModal] = useState(null);
   const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
   const [newCert, setNewCert] = useState({
-    student: '',
-    course: 'React 19 System Architecture',
-    date: 'August 29, 2026'
+    studentId: '',
+    referenceId: '',
+    course: '',
+    grade: 'A',
+    score: 95,
   });
 
-  const handleIssueSubmit = (e) => {
+  const normalizeCert = (c) => ({
+    _id: c._id,
+    id: c.certificateNumber || c._id,
+    student: c.studentInfo?.fullName || c.student?.fullName || c.student || 'Student',
+    course: c.referenceTitle || c.course || 'Course',
+    date: c.issuedAt ? new Date(c.issuedAt).toLocaleDateString() : (c.date || 'Issued'),
+    status: c.status || 'Active',
+    verificationHash: c.certificateNumber || c._id,
+  });
+
+  const loadData = async () => {
+    try {
+      const [certRes, studRes, courseRes] = await Promise.all([
+        apiClient.get('/instructor-certificates'),
+        apiClient.get('/instructor-students').catch(() => ({ data: { data: { students: [] } } })),
+        apiClient.get('/instructor-courses').catch(() => ({ data: { data: { courses: [] } } })),
+      ]);
+      const certList = certRes.data?.data?.certificates || certRes.data?.certificates || [];
+      setCerts(certList.map(normalizeCert));
+
+      const studList = studRes.data?.data?.students || [];
+      setStudents(studList);
+      const courseList = courseRes.data?.data?.courses || [];
+      setCourses(courseList);
+
+      if (studList[0] && !newCert.studentId) {
+        setNewCert((prev) => ({
+          ...prev,
+          studentId: studList[0].student || studList[0]._id || '',
+          referenceId: courseList[0]?._id || prev.referenceId,
+          course: courseList[0]?.title || prev.course,
+        }));
+      }
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load certificates');
+    }
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const handleIssueSubmit = async (e) => {
     e.preventDefault();
-    if (!newCert.student.trim()) {
-      toast.error('Please enter student name.');
+    if (!newCert.studentId || !newCert.referenceId) {
+      toast.error('Please select a valid student and course.');
       return;
     }
 
-    const created = {
-      id: `CERT-CS-${Math.floor(1000 + Math.random() * 9000)}`,
-      student: newCert.student,
-      course: newCert.course,
-      date: newCert.date,
-      status: 'Issued',
-      verificationHash: Math.random().toString(36).substring(2, 15)
-    };
+    const selectedCourse = courses.find((c) => c._id === newCert.referenceId);
+    try {
+      const res = await apiClient.post('/instructor-certificates', {
+        studentId: newCert.studentId,
+        referenceType: 'LearningPath',
+        referenceId: newCert.referenceId,
+        referenceTitle: selectedCourse?.title || newCert.course || 'Completed Course',
+        grade: newCert.grade || 'A',
+        score: Number(newCert.score) || 95,
+      });
+      const created = res.data?.data?.certificate;
+      if (created) {
+        await loadData();
+      }
+      setIsIssueModalOpen(false);
+      toast.success(`Issued certificate ${created?.certificateNumber || ''}!`);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to issue certificate');
+    }
+  };
 
-    setCerts(prev => [created, ...prev]);
-    setIsIssueModalOpen(false);
-    setNewCert({ student: '', course: 'React 19 System Architecture', date: 'August 29, 2026' });
-    toast.success(`Issued certificate ${created.id} to ${created.student}!`);
+  const handleVerify = async (cert) => {
+    try {
+      const res = await apiClient.get(`/instructor-certificates/verify/${cert.id}`);
+      const valid = res.data?.data?.valid;
+      setPreviewCertModal({ ...cert, verified: Boolean(valid) });
+    } catch (err) {
+      toast.error(err?.message || 'Certificate verification failed');
+    }
+  };
+
+  const handleRevoke = async (cert) => {
+    if (!cert._id) return;
+    try {
+      await apiClient.delete(`/instructor-certificates/${cert._id}`, {
+        data: { revokeReason: 'Revoked by instructor' },
+      });
+      toast.success(`Revoked certificate ${cert.id}`);
+      await loadData();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to revoke certificate');
+    }
   };
 
   return (
@@ -89,17 +161,19 @@ export default function InstructorCertificatesPage() {
                   <td className="py-4 px-6 text-right">
                     <div className="flex items-center justify-end gap-2">
                       <button 
-                        onClick={() => setPreviewCertModal(c)}
+                        onClick={() => handleVerify(c)}
                         className="px-3 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
                       >
                         <ShieldCheck className="w-3.5 h-3.5" /> Verify
                       </button>
-                      <button 
-                        onClick={() => toast.success(`Downloading PDF certificate ${c.id}`)}
-                        className="px-3 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" /> PDF
-                      </button>
+                      {c.status !== 'Revoked' && (
+                        <button 
+                          onClick={() => handleRevoke(c)}
+                          className="px-3 py-1 bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 border border-rose-500/30 rounded-lg text-xs font-bold transition-colors flex items-center gap-1 cursor-pointer"
+                        >
+                          <Ban className="w-3.5 h-3.5" /> Revoke
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -130,35 +204,85 @@ export default function InstructorCertificatesPage() {
 
             <form onSubmit={handleIssueSubmit} className="flex flex-col gap-4 mt-4 text-xs font-mono">
               <div>
-                <label className="font-bold text-slate-400 uppercase">Student Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Sarah Jenkins"
-                  value={newCert.student}
-                  onChange={(e) => setNewCert({ ...newCert, student: e.target.value })}
-                  className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  required
-                />
+                <label className="font-bold text-slate-400 uppercase">Enrolled Student</label>
+                {students.length > 0 ? (
+                  <select
+                    value={newCert.studentId}
+                    onChange={(e) => setNewCert({ ...newCert, studentId: e.target.value })}
+                    className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                    required
+                  >
+                    <option value="">Select student...</option>
+                    {students.map((s) => (
+                      <option key={s.student || s._id} value={s.student || s._id}>
+                        {s.studentInfo?.fullName || s.studentInfo?.email || s.student}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    placeholder="Student ObjectId"
+                    value={newCert.studentId}
+                    onChange={(e) => setNewCert({ ...newCert, studentId: e.target.value })}
+                    className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                    required
+                  />
+                )}
               </div>
 
               <div>
-                <label className="font-bold text-slate-400 uppercase">Course Title</label>
-                <input
-                  type="text"
-                  value={newCert.course}
-                  onChange={(e) => setNewCert({ ...newCert, course: e.target.value })}
-                  className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
+                <label className="font-bold text-slate-400 uppercase">Course / Learning Path</label>
+                {courses.length > 0 ? (
+                  <select
+                    value={newCert.referenceId}
+                    onChange={(e) => {
+                      const c = courses.find((item) => item._id === e.target.value);
+                      setNewCert({ ...newCert, referenceId: e.target.value, course: c?.title || '' });
+                    }}
+                    className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                    required
+                  >
+                    <option value="">Select course...</option>
+                    {courses.map((c) => (
+                      <option key={c._id} value={c._id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    placeholder="Course ObjectId"
+                    value={newCert.referenceId}
+                    onChange={(e) => setNewCert({ ...newCert, referenceId: e.target.value })}
+                    className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                    required
+                  />
+                )}
               </div>
 
-              <div>
-                <label className="font-bold text-slate-400 uppercase">Issue Date</label>
-                <input
-                  type="text"
-                  value={newCert.date}
-                  onChange={(e) => setNewCert({ ...newCert, date: e.target.value })}
-                  className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-bold text-slate-400 uppercase">Grade</label>
+                  <input
+                    type="text"
+                    value={newCert.grade}
+                    onChange={(e) => setNewCert({ ...newCert, grade: e.target.value })}
+                    className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="font-bold text-slate-400 uppercase">Score (%)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={newCert.score}
+                    onChange={(e) => setNewCert({ ...newCert, score: e.target.value })}
+                    className="w-full mt-1.5 px-4 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono"
+                  />
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">

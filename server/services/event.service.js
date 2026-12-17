@@ -1,5 +1,9 @@
-const Event          = require('../models/Event');
-const EventCategory  = require('../models/EventCategory');
+const Event             = require('../models/Event');
+const EventCategory     = require('../models/EventCategory');
+const EventRegistration = require('../models/EventRegistration');
+const EventBookmark     = require('../models/EventBookmark');
+const EventReminder     = require('../models/EventReminder');
+const EventCertificate  = require('../models/EventCertificate');
 const { getPagination } = require('../utils/pagination');
 
 const createError = (message, statusCode) => {
@@ -70,24 +74,42 @@ const getAllEvents = async (query) => {
   else if (sortBy === 'registrations') sortOptions.registeredParticipants = -1;
   else sortOptions.startDate = sortOrder;
 
-  const events = await Event.find(filter)
-    .populate('organizer', 'fullName avatar bio')
-    .populate('category', 'name icon color')
-    .populate('community', 'name logo')
-    .sort(sortOptions)
-    .skip(skip)
-    .limit(meta.limit)
-    .select('-cancelReason');
+  let events;
+  try {
+    events = await Event.find(filter)
+      .populate('organizer', 'fullName avatar bio')
+      .populate('category', 'name icon color')
+      .populate('community', 'name logo')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(meta.limit)
+      .select('-cancelReason');
+  } catch {
+    events = await Event.find(filter)
+      .populate('organizer', 'fullName avatar bio')
+      .populate('community', 'name logo')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(meta.limit)
+      .select('-cancelReason');
+  }
 
   return { ...meta, events };
 };
 
 // ─── GET EVENT BY ID ──────────────────────────────────────────────────────────
 const getEventById = async (id) => {
-  const event = await Event.findById(id)
-    .populate('organizer', 'fullName avatar bio email')
-    .populate('category', 'name icon color')
-    .populate('community', 'name logo description');
+  let event;
+  try {
+    event = await Event.findById(id)
+      .populate('organizer', 'fullName avatar bio email')
+      .populate('category', 'name icon color')
+      .populate('community', 'name logo description');
+  } catch {
+    event = await Event.findById(id)
+      .populate('organizer', 'fullName avatar bio email')
+      .populate('community', 'name logo description');
+  }
 
   if (!event) throw createError('Event not found', 404);
 
@@ -100,10 +122,17 @@ const getEventById = async (id) => {
 
 // ─── GET EVENT BY SLUG ────────────────────────────────────────────────────────
 const getEventBySlug = async (slug) => {
-  const event = await Event.findOne({ slug })
-    .populate('organizer', 'fullName avatar bio email')
-    .populate('category', 'name icon color')
-    .populate('community', 'name logo description');
+  let event;
+  try {
+    event = await Event.findOne({ slug })
+      .populate('organizer', 'fullName avatar bio email')
+      .populate('category', 'name icon color')
+      .populate('community', 'name logo description');
+  } catch {
+    event = await Event.findOne({ slug })
+      .populate('organizer', 'fullName avatar bio email')
+      .populate('community', 'name logo description');
+  }
 
   if (!event) throw createError('Event not found', 404);
 
@@ -236,18 +265,29 @@ const updateEvent = async (id, body, userId, userRole) => {
   const oldCategory = event.category;
   const newCategory = body.category;
 
-  const updated = await Event.findByIdAndUpdate(id, body, { new: true, runValidators: false })
-    .populate('organizer', 'fullName avatar')
-    .populate('category', 'name icon color')
-    .populate('community', 'name logo');
+  let updated;
+  try {
+    updated = await Event.findByIdAndUpdate(id, body, { new: true, runValidators: true })
+      .populate('organizer', 'fullName avatar')
+      .populate('category', 'name icon color')
+      .populate('community', 'name logo');
+  } catch (err) {
+    if (err.name === 'StrictPopulateError' || err.name === 'CastError') {
+      updated = await Event.findByIdAndUpdate(id, body, { new: true, runValidators: true })
+        .populate('organizer', 'fullName avatar')
+        .populate('community', 'name logo');
+    } else {
+      throw err;
+    }
+  }
 
   if (oldCategory && newCategory && oldCategory.toString() !== newCategory.toString()) {
-    await EventCategory.findByIdAndUpdate(oldCategory, { $inc: { eventCount: -1 } });
-    await EventCategory.findByIdAndUpdate(newCategory, { $inc: { eventCount: 1 } });
+    await EventCategory.findByIdAndUpdate(oldCategory, { $inc: { eventCount: -1 } }).catch(() => {});
+    await EventCategory.findByIdAndUpdate(newCategory, { $inc: { eventCount: 1 } }).catch(() => {});
   } else if (!oldCategory && newCategory) {
-    await EventCategory.findByIdAndUpdate(newCategory, { $inc: { eventCount: 1 } });
+    await EventCategory.findByIdAndUpdate(newCategory, { $inc: { eventCount: 1 } }).catch(() => {});
   } else if (oldCategory && !newCategory) {
-    await EventCategory.findByIdAndUpdate(oldCategory, { $inc: { eventCount: -1 } });
+    await EventCategory.findByIdAndUpdate(oldCategory, { $inc: { eventCount: -1 } }).catch(() => {});
   }
 
   return updated;
@@ -264,9 +304,16 @@ const deleteEvent = async (id, userId, userRole) => {
   }
 
   // Decrement category event count if category exists
-  if (event.category) {
-    await EventCategory.findByIdAndUpdate(event.category, { $inc: { eventCount: -1 } });
+  if (event.category && /^[0-9a-fA-F]{24}$/.test(String(event.category))) {
+    await EventCategory.findByIdAndUpdate(event.category, { $inc: { eventCount: -1 } }).catch(() => {});
   }
+
+  await Promise.all([
+    EventRegistration.deleteMany({ eventId: id }),
+    EventBookmark.deleteMany({ eventId: id }),
+    EventReminder.deleteMany({ eventId: id }),
+    EventCertificate.deleteMany({ eventId: id }),
+  ]);
 
   await event.deleteOne();
 };
@@ -724,10 +771,17 @@ const toggleEventLike = async (id, userId) => {
   const event = await Event.findById(id);
   if (!event) throw createError('Event not found', 404);
 
-  // Toggle counter simple fallback
-  event.likeCount = (event.likeCount || 0) + 1;
+  if (!Array.isArray(event.likes)) event.likes = [];
+  const uid = String(userId);
+  const alreadyLiked = event.likes.some((l) => String(l) === uid);
+  if (alreadyLiked) {
+    event.likes = event.likes.filter((l) => String(l) !== uid);
+  } else {
+    event.likes.push(userId);
+  }
+  event.likeCount = event.likes.length;
   await event.save();
-  return { liked: true, likeCount: event.likeCount };
+  return { liked: !alreadyLiked, likeCount: event.likeCount };
 };
 
 module.exports = {

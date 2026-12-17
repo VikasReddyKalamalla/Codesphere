@@ -808,12 +808,20 @@ export default function AdminFeaturesPage({ defaultTab }) {
     setToggleLoading(true);
     try {
       const res = await apiClient.get('/admin/features');
-      const items = res.data?.data?.features || res.data?.features || res.data?.data;
+      const items = res.data?.data?.toggles || res.data?.data?.features || res.data?.toggles || res.data?.features || res.data?.data;
       if (Array.isArray(items) && items.length > 0) {
-        setFeatureToggles(items);
+        setFeatureToggles(
+          items.map((item) => ({
+            ...item,
+            name: item.name || item.label || item.key,
+            category: item.category || item.module || 'Module',
+            isEnabled: typeof item.isEnabled === 'boolean' ? item.isEnabled : Boolean(item.enabled),
+            description: item.description || `Toggle availability for the ${item.label || item.module || item.key} module.`,
+          }))
+        );
       }
     } catch (err) {
-      // Keep default toggles fallback if api fails
+      toast.error(err?.message || 'Failed to load feature toggles');
     } finally {
       setToggleLoading(false);
     }
@@ -823,17 +831,13 @@ export default function AdminFeaturesPage({ defaultTab }) {
     const nextState = !toggle.isEnabled;
     const loader = toast.loading(`Updating ${toggle.name}...`);
     try {
-      await apiClient.put(`/admin/features/${toggle._id}`, { isEnabled: nextState });
+      await apiClient.put(`/admin/features/${toggle._id}`, { enabled: nextState, isEnabled: nextState });
       setFeatureToggles((prev) =>
-        prev.map((item) => (item._id === toggle._id ? { ...item, isEnabled: nextState } : item))
+        prev.map((item) => (item._id === toggle._id ? { ...item, isEnabled: nextState, enabled: nextState } : item))
       );
       toast.success(`${toggle.name} is now ${nextState ? 'ENABLED' : 'DISABLED'}`, { id: loader });
     } catch (err) {
-      // Fallback local update
-      setFeatureToggles((prev) =>
-        prev.map((item) => (item._id === toggle._id ? { ...item, isEnabled: nextState } : item))
-      );
-      toast.success(`${toggle.name} toggle updated`, { id: loader });
+      toast.error(err?.message || `Failed to update ${toggle.name}`, { id: loader });
     }
   };
 

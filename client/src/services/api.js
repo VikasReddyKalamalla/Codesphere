@@ -11,7 +11,7 @@ export const API_ENDPOINTS = {
   TESTS: '/tests',
   PROFILE: '/profile',
   INSTRUCTOR: '/instructor',
-  SUBSCRIPTION: '/subscription',
+  SUBSCRIPTION: '/subscriptions',
   NOTIFICATIONS: '/notifications',
   ADMIN: '/admin',
 };

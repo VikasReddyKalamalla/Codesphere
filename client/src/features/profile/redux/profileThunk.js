@@ -4,19 +4,16 @@ import { fetchStart, fetchSuccess, fetchFailure, updateSuccess } from './profile
 export const fetchProfileThunk = (userId) => async (dispatch) => {
   dispatch(fetchStart());
   try {
-    const data = await fetchProfileAPI(userId);
-    dispatch(fetchSuccess(data));
+    const res = await fetchProfileAPI(userId);
+    dispatch(fetchSuccess(res?.data ?? res));
   } catch (err) {
     dispatch(fetchFailure(err.message));
   }
 };
 
 export const updateProfileThunk = (profileData) => async (dispatch) => {
-  try {
-    const data = await updateProfileAPI(profileData);
-    dispatch(updateSuccess(data));
-    return data;
-  } catch (err) {
-    throw err;
-  }
+  const res = await updateProfileAPI(profileData);
+  const updated = res?.data ?? res;
+  dispatch(updateSuccess(updated));
+  return updated;
 };

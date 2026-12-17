@@ -44,7 +44,7 @@ const userSchema = new mongoose.Schema(
     // ─── Subscription Plan ────────────────────────────────────────────────────
     plan: {
       type:    String,
-      enum:    { values: ['free', 'standard', 'premium'], message: '{VALUE} is not a valid plan' },
+      enum:    { values: ['free', 'standard', 'premium', 'student_pro', 'professional', 'team', 'enterprise'], message: '{VALUE} is not a valid plan' },
       default: 'free',
     },
 

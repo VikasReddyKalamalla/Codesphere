@@ -1,23 +1,28 @@
 import React, { useState } from 'react';
 import { Input } from '@components/common/Input.jsx';
 import { Button } from '@components/common/Button.jsx';
+import apiClient from '@services/apiClient.js';
 import toast from 'react-hot-toast';
 
 export const ForgotPasswordForm = () => {
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!email) {
       toast.error('Email is required');
       return;
     }
     setLoading(true);
-    setTimeout(() => {
+    try {
+      const res = await apiClient.post('/auth/forgot-password', { email: email.trim() });
+      toast.success(res.data?.message || 'Password reset instructions sent!');
+    } catch (err) {
+      toast.error(err.message || 'Failed to send password reset instructions');
+    } finally {
       setLoading(false);
-      toast.success('Password reset link dispatched!');
-    }, 1500);
+    }
   };
 
   return (

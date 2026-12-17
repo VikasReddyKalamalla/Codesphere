@@ -25,7 +25,23 @@ export const HealthMonitor = () => {
     try {
       const data = await fetchSystemHealthAPI();
       if (data && typeof data === 'object') {
-        setHealth(prev => ({ ...prev, ...data }));
+        const uptimeSec = data.api?.uptimeSeconds;
+        const formattedUptime = typeof uptimeSec === 'number'
+          ? `${Math.floor(uptimeSec / 3600)}h ${Math.floor((uptimeSec % 3600) / 60)}m ${uptimeSec % 60}s`
+          : data.serverUptime;
+        setHealth(prev => ({
+          ...prev,
+          serverUptime: formattedUptime || prev.serverUptime,
+          cpuUsagePct: data.cpu?.usagePercent ?? data.cpuUsagePct ?? prev.cpuUsagePct,
+          memoryUsageMB: data.memory?.usedMb ?? data.memoryUsageMB ?? prev.memoryUsageMB,
+          memoryTotalMB: data.memory?.totalMb ?? data.memoryTotalMB ?? prev.memoryTotalMB,
+          mongoStatus: data.mongodb?.status === 'up' ? 'Connected' : (data.mongodb?.status === 'down' ? 'Disconnected' : (data.mongoStatus || prev.mongoStatus)),
+          mongoLatencyMs: data.mongodb?.responseTimeMs ?? data.mongoLatencyMs ?? prev.mongoLatencyMs,
+          redisStatus: data.redis?.status || prev.redisStatus,
+          redisHitRatePct: data.redis?.hitRatePct ?? prev.redisHitRatePct,
+          wsActiveConnections: data.wsActiveConnections ?? prev.wsActiveConnections,
+          compilerStatus: data.overallStatus === 'healthy' ? 'Ready' : (data.overallStatus || prev.compilerStatus),
+        }));
       }
     } catch {
       // Keep realistic metrics

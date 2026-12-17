@@ -124,10 +124,10 @@ export default function InstructorDashboard() {
       {/* Top 4 Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         {[
-          { label: 'Courses', value: String(stats?.coursesCount ?? stats?.totalCourses ?? 0), sub: 'Active Courses', color: 'indigo', icon: GraduationCap },
-          { label: 'Students', value: String(stats?.totalEnrolled ?? stats?.totalStudents ?? 0), sub: 'Total Enrolled', color: 'blue', icon: Users },
-          { label: 'Assignments', value: String(stats?.pendingAssignments ?? stats?.assignmentsCount ?? 0), sub: 'Pending Review', color: 'amber', icon: ClipboardList },
-          { label: 'Avg. Rating', value: String(stats?.averageRating ?? 4.8), sub: `From ${stats?.totalReviews ?? 0} Reviews`, color: 'rose', icon: Award },
+          { label: 'Courses', value: String(stats?.instructor?.totalCourses ?? stats?.courses?.length ?? stats?.coursesCount ?? stats?.totalCourses ?? 0), sub: 'Active Courses', color: 'indigo', icon: GraduationCap },
+          { label: 'Students', value: String(stats?.studentStats?.total ?? stats?.instructor?.totalStudents ?? stats?.totalEnrolled ?? stats?.totalStudents ?? 0), sub: 'Total Enrolled', color: 'blue', icon: Users },
+          { label: 'Sessions', value: String(stats?.instructor?.totalLiveSessions ?? stats?.pendingAssignments ?? stats?.assignmentsCount ?? 0), sub: 'Live & Scheduled', color: 'amber', icon: ClipboardList },
+          { label: 'Avg. Rating', value: String(stats?.instructor?.rating ?? stats?.averageRating ?? 4.8), sub: `${stats?.studentStats?.averageProgress ?? 0}% Avg Progress`, color: 'rose', icon: Award },
         ].map(({ label, value, sub, color, icon: Icon }) => {
           const colors = {
             indigo:  'bg-indigo-50 border-indigo-100/50 text-indigo-500',

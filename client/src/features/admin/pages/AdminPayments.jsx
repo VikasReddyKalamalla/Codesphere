@@ -20,12 +20,23 @@ export const AdminPayments = () => {
     setLoading(true);
     try {
       const res = await apiClient.get('/payments/history');
-      const list = Array.isArray(res.data?.data) ? res.data.data : (res.data?.history || []);
-      if (list.length > 0) {
-        setTransactions(list);
-      }
-    } catch {
-      // Keep defaults
+      const payload = res.data?.data;
+      const list = Array.isArray(payload) ? payload : (payload?.payments || res.data?.history || []);
+      setTransactions(
+        list.map((tx) => ({
+          id: tx.invoiceId || tx.gatewayOrderId || tx.transactionId || tx._id,
+          _id: tx._id,
+          invoiceId: tx.invoiceId,
+          user: tx.user?.email || tx.customerEmail || tx.user || 'Account',
+          plan: tx.planName || tx.plan?.displayName || tx.description || 'Subscription',
+          gateway: tx.gateway || tx.paymentMethod || 'Stripe',
+          amount: typeof tx.amount === 'number' ? `${tx.currency === 'INR' ? '₹' : '$'}${tx.amount}` : tx.amount,
+          status: tx.status || 'completed',
+          date: tx.paidAt || tx.createdAt ? new Date(tx.paidAt || tx.createdAt).toLocaleString() : 'Active',
+        }))
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load payment history');
     } finally {
       setLoading(false);
     }
@@ -152,7 +163,22 @@ export const AdminPayments = () => {
                     </td>
                     <td className="py-4 px-6 text-right">
                       <button 
-                        onClick={() => toast.success(`Downloading invoice: ${tx.id}`)}
+                        onClick={async () => {
+                          const targetId = tx.invoiceId || tx._id || tx.id;
+                          try {
+                            const res = await apiClient.get(`/payments/invoices/${targetId}/download`, { responseType: 'blob' });
+                            const url = window.URL.createObjectURL(new Blob([res.data], { type: 'application/pdf' }));
+                            const link = document.createElement('a');
+                            link.href = url;
+                            link.setAttribute('download', `Invoice-${targetId}.pdf`);
+                            document.body.appendChild(link);
+                            link.click();
+                            link.remove();
+                            window.URL.revokeObjectURL(url);
+                          } catch (err) {
+                            toast.error(err?.message || 'Failed to download invoice PDF');
+                          }
+                        }}
                         className="px-3 py-1 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg text-xs font-bold transition-colors"
                       >
                         Download PDF

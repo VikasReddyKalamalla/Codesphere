@@ -59,7 +59,7 @@ export const fetchCommunityDetailsThunk = (id) => async (dispatch) => {
   }
 };
 
-export const createCommunityThunk = (payload, onSuccess) => async (dispatch) => {
+export const createCommunityThunk = (payload, onSuccess, onError) => async (dispatch) => {
   dispatch(fetchStart());
   try {
     const res = await createCommunityAPI(payload);
@@ -68,7 +68,8 @@ export const createCommunityThunk = (payload, onSuccess) => async (dispatch) => 
     if (onSuccess) onSuccess(payloadData._id || payloadData);
   } catch (err) {
     dispatch(fetchFailure(err.message));
-    toast.error(err.response?.data?.message || 'Failed to create community');
+    toast.error(err.response?.data?.message || err.message || 'Failed to create community');
+    if (onError) onError(err);
   }
 };
 
@@ -171,21 +172,33 @@ export const deletePostThunk = (id) => async (dispatch) => {
   }
 };
 
-export const toggleLikePostThunk = (postId) => async (dispatch) => {
+export const toggleLikePostThunk = (postId) => async (dispatch, getState) => {
   try {
+    const userId = getUserId(getState().auth?.user);
+    const existingPost = (getState().community?.posts || []).find((p) => p._id === postId);
+    const prevLikes = Array.isArray(existingPost?.likes) ? existingPost.likes : [];
     const res = await toggleLikePostAPI(postId);
     const payload = res.data || res;
-    dispatch(updatePost({ _id: postId, likeCount: payload.likeCount, likes: payload.liked ? [1] : [] })); // Mock simple check for user liked status
+    const nextLikes = payload.liked
+      ? (userId && !prevLikes.includes(userId) ? [...prevLikes, userId] : prevLikes)
+      : prevLikes.filter((id) => String(id) !== String(userId));
+    dispatch(updatePost({ _id: postId, likeCount: payload.likeCount, likes: nextLikes }));
   } catch (err) {
     console.error('Failed to toggle like:', err);
   }
 };
 
-export const toggleBookmarkPostThunk = (postId) => async (dispatch) => {
+export const toggleBookmarkPostThunk = (postId) => async (dispatch, getState) => {
   try {
+    const userId = getUserId(getState().auth?.user);
+    const existingPost = (getState().community?.posts || []).find((p) => p._id === postId);
+    const prevBookmarks = Array.isArray(existingPost?.bookmarks) ? existingPost.bookmarks : [];
     const res = await toggleBookmarkPostAPI(postId);
     const payload = res.data || res;
-    dispatch(updatePost({ _id: postId, bookmarkCount: payload.bookmarkCount, bookmarks: payload.bookmarked ? [1] : [] }));
+    const nextBookmarks = payload.bookmarked
+      ? (userId && !prevBookmarks.includes(userId) ? [...prevBookmarks, userId] : prevBookmarks)
+      : prevBookmarks.filter((id) => String(id) !== String(userId));
+    dispatch(updatePost({ _id: postId, bookmarkCount: payload.bookmarkCount, bookmarks: nextBookmarks }));
     toast.success(payload.bookmarked ? 'Post bookmarked' : 'Post removed from bookmarks');
   } catch (err) {
     console.error('Failed to toggle bookmark:', err);

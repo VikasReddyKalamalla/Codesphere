@@ -33,7 +33,11 @@ const createReminder = async (eventId, userId, body) => {
     }
     remindAt = new Date(event.startDate.getTime() - customMinutes * 60 * 1000);
   } else {
-    remindAt = new Date(event.startDate.getTime() - OFFSETS[reminderType]);
+    const offset = OFFSETS[reminderType];
+    if (!offset) {
+      throw createError('Invalid reminderType. Must be 7d, 1d, 1h, or custom', 400);
+    }
+    remindAt = new Date(event.startDate.getTime() - offset);
   }
 
   if (remindAt < new Date()) {

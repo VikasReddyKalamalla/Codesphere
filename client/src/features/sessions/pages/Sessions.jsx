@@ -99,7 +99,8 @@ export const Sessions = () => {
     }
   };
 
-  const filteredSessions = (activeTab === 'browse' ? sessions : registeredSessions).filter((s) => {
+  const sourceList = activeTab === 'registered' ? registeredSessions : sessions;
+  const filteredSessions = sourceList.filter((s) => {
     // If recordings tab, only show sessions that are completed/archived and have a recording link
     if (activeTab === 'recordings') {
       const isRecorded = (s.status === 'completed' || s.status === 'archived') && s.recordingLink;

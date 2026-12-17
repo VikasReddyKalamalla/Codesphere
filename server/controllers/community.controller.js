@@ -144,6 +144,18 @@ const createGroupChat = asyncHandler(async (req, res) => {
 
 // GET /api/community/direct/chats/:chatId/messages
 const getDirectChatMessages = asyncHandler(async (req, res) => {
+  const DirectChat = require('../models/DirectChat');
+  const chat = await DirectChat.findById(req.params.chatId).lean();
+  if (!chat) {
+    return res.status(404).json({ success: false, message: 'Direct chat not found' });
+  }
+  const isParticipant = (chat.participants || []).some(
+    (p) => String(p) === String(req.user._id)
+  );
+  if (!isParticipant && req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Not authorized to access this chat' });
+  }
+
   const { before, limit = 50 } = req.query;
   const roomKey = `direct:${req.params.chatId}`;
   const messages = await communitySocketService.getMessageHistory(roomKey, { before, limit });
@@ -178,13 +190,21 @@ const getStarredMessages = asyncHandler(async (req, res) => {
 
 // POST /api/community/:id/invite-code
 const generateInviteCode = asyncHandler(async (req, res) => {
+  const existing = await Community.findById(req.params.id);
+  if (!existing) {
+    return res.status(404).json({ success: false, message: 'Community not found' });
+  }
+  const uid = String(req.user._id);
+  const isOwner = String(existing.owner) === uid;
+  const isMod = (existing.moderators || []).some((m) => String(m) === uid);
+  if (!isOwner && !isMod && req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Only community owner, moderators, or admins can generate invite codes' });
+  }
+
   const code = crypto.randomBytes(4).toString('hex').toUpperCase();
-  const community = await Community.findByIdAndUpdate(
-    req.params.id,
-    { inviteCode: code },
-    { new: true }
-  );
-  return successResponse(res, 200, 'Invite code generated', { inviteCode: community.inviteCode });
+  existing.inviteCode = code;
+  await existing.save();
+  return successResponse(res, 200, 'Invite code generated', { inviteCode: existing.inviteCode });
 });
 
 // POST /api/community/join-by-code/:code

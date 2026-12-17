@@ -94,13 +94,13 @@ export const fetchUserMetadataThunk = () => async (dispatch) => {
 
     if (bookmarksRes.status === 'fulfilled') {
       const val = bookmarksRes.value;
-      const rawArr = Array.isArray(val) ? val : (val?.data?.bookmarks || val?.data || val?.bookmarks || []);
+      const rawArr = Array.isArray(val) ? val : (val?.data?.events || val?.data?.bookmarks || val?.events || val?.bookmarks || (Array.isArray(val?.data) ? val.data : []));
       const bIds = Array.isArray(rawArr) ? rawArr.map(b => b?.eventId?._id || b?.eventId || b?._id || b) : [];
       dispatch(setUserBookmarksSuccess(bIds));
     }
     if (registrationsRes.status === 'fulfilled') {
       const val = registrationsRes.value;
-      const rawArr = Array.isArray(val) ? val : (val?.data?.registrations || val?.data || val?.registrations || []);
+      const rawArr = Array.isArray(val) ? val : (val?.data?.registrations || val?.data?.events || val?.registrations || (Array.isArray(val?.data) ? val.data : []));
       const rIds = Array.isArray(rawArr) ? rawArr.map(r => r?.eventId?._id || r?.eventId || r?._id || r) : [];
       dispatch(setUserRegistrationsSuccess(rIds));
     }

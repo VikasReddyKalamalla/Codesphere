@@ -42,6 +42,22 @@ class SettingsService {
       await settings.save();
     }
 
+    // Sync overlapping user fields back to User collection
+    if (section === 'account' || section === 'profile') {
+      const userUpdates = {};
+      if (section === 'account') {
+        for (const k of ['fullName', 'username', 'phone', 'bio', 'website', 'location']) {
+          if (data[k] !== undefined) userUpdates[k] = data[k];
+        }
+      } else if (section === 'profile') {
+        if (data.avatarUrl !== undefined) userUpdates.avatar = data.avatarUrl;
+        if (Array.isArray(data.skills)) userUpdates.skills = data.skills;
+      }
+      if (Object.keys(userUpdates).length > 0) {
+        await User.findByIdAndUpdate(userId, { $set: userUpdates }, { runValidators: true });
+      }
+    }
+
     // Emit Socket.IO event if io instance provided
     if (io) {
       io.to(userId.toString()).emit('settings_updated', { section, data: settings[section] });
@@ -53,12 +69,12 @@ class SettingsService {
       }
     }
 
-    // Record activity log
+    // Record activity log using ActivityLog schema fields
     await ActivityLog.create({
-      userId,
+      user: userId,
       action: `UPDATED_${section.toUpperCase()}_SETTINGS`,
       module: 'SETTINGS',
-      details: `Updated ${section} settings`,
+      metadata: { details: `Updated ${section} settings` },
     }).catch(() => {});
 
     return settings;
@@ -84,7 +100,10 @@ class SettingsService {
   }
 
   async revokeDevice(userId, deviceId, io) {
-    await UserDevice.findOneAndDelete({ _id: deviceId, userId });
+    const deleted = await UserDevice.findOneAndDelete({ _id: deviceId, userId });
+    if (!deleted) {
+      throw Object.assign(new Error('Device session not found'), { statusCode: 404 });
+    }
     if (io) {
       io.to(userId.toString()).emit('device_logged_out', { deviceId });
     }
@@ -121,7 +140,14 @@ class SettingsService {
   }
 
   async revokeApiKey(userId, keyId) {
-    await UserApiKey.findOneAndUpdate({ _id: keyId, userId }, { isRevoked: true });
+    const key = await UserApiKey.findOneAndUpdate(
+      { _id: keyId, userId, isRevoked: false },
+      { isRevoked: true },
+      { new: true }
+    );
+    if (!key) {
+      throw Object.assign(new Error('API Key not found'), { statusCode: 404 });
+    }
     return { success: true, message: 'API Key revoked' };
   }
 
@@ -153,7 +179,7 @@ class SettingsService {
   }
 
   async getActivityLogs(userId) {
-    return await ActivityLog.find({ userId }).sort({ createdAt: -1 }).limit(50);
+    return await ActivityLog.find({ user: userId }).sort({ createdAt: -1 }).limit(50);
   }
 }
 

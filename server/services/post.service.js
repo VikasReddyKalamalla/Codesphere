@@ -80,11 +80,14 @@ const createPost = async (body, userId) => {
     $inc:  { postCount: 1 },
   });
 
+  await post.populate('author', 'fullName avatar username role');
   return post;
 };
 
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
-const updatePost = async (id, body, userId) => {
+const ALLOWED_POST_FIELDS = ['title', 'content', 'images', 'videos', 'attachments', 'codeSnippet', 'codeLanguage', 'poll'];
+
+const updatePost = async (id, body = {}, userId) => {
   const post = await Post.findById(id);
   if (!post) throw createError('Post not found', 404);
 
@@ -92,11 +95,13 @@ const updatePost = async (id, body, userId) => {
     throw createError('You can only update your own posts', 403);
   }
 
-  // Prevent changing author/community
-  delete body.author;
-  delete body.communityId;
+  const updates = {};
+  for (const field of ALLOWED_POST_FIELDS) {
+    if (body[field] !== undefined) updates[field] = body[field];
+  }
 
-  return Post.findByIdAndUpdate(id, body, { new: true, runValidators: true });
+  return Post.findByIdAndUpdate(id, { $set: updates }, { new: true, runValidators: true })
+    .populate('author', 'fullName avatar username role');
 };
 
 // ─── DELETE ───────────────────────────────────────────────────────────────────
@@ -105,18 +110,21 @@ const deletePost = async (id, userId, userRole) => {
   if (!post) throw createError('Post not found', 404);
 
   const isAuthor    = post.author.toString() === userId.toString();
-  const isOwner     = post.communityId.owner.toString() === userId.toString();
-  const isModerator = post.communityId.moderators.some((m) => m.toString() === userId.toString());
+  const isOwner     = post.communityId?.owner?.toString() === userId.toString();
+  const isModerator = Array.isArray(post.communityId?.moderators) &&
+    post.communityId.moderators.some((m) => m.toString() === userId.toString());
 
   if (!isAuthor && !isOwner && !isModerator && userRole !== 'admin') {
     throw createError('You are not authorized to delete this post', 403);
   }
 
   // Remove from community posts array and decrement count
-  await Community.findByIdAndUpdate(post.communityId, {
-    $pull: { posts: post._id },
-    $inc:  { postCount: -1 },
-  });
+  if (post.communityId) {
+    await Community.findByIdAndUpdate(post.communityId._id || post.communityId, {
+      $pull: { posts: post._id },
+      $inc:  { postCount: -1 },
+    });
+  }
 
   // Delete all comments on this post
   await Comment.deleteMany({ postId: id });
@@ -163,25 +171,29 @@ const toggleBookmark = async (postId, userId) => {
 };
 
 // ─── PIN / UNPIN ──────────────────────────────────────────────────────────────
-const togglePin = async (postId, userId) => {
+const togglePin = async (postId, userId, userRole) => {
   const post = await Post.findById(postId).populate('communityId', 'owner moderators');
   if (!post) throw createError('Post not found', 404);
 
-  const isOwner     = post.communityId.owner.toString() === userId.toString();
-  const isModerator = post.communityId.moderators.some((m) => m.toString() === userId.toString());
+  const isOwner     = post.communityId?.owner?.toString() === userId.toString();
+  const isModerator = Array.isArray(post.communityId?.moderators) &&
+    post.communityId.moderators.some((m) => m.toString() === userId.toString());
 
-  if (!isOwner && !isModerator) {
-    throw createError('Only owner/moderators can pin posts', 403);
+  if (!isOwner && !isModerator && userRole !== 'admin') {
+    throw createError('Only owner/moderators/admins can pin posts', 403);
   }
 
   post.isPinned = !post.isPinned;
   await post.save();
 
   // Sync with community pinnedPosts
-  if (post.isPinned) {
-    await Community.findByIdAndUpdate(post.communityId, { $addToSet: { pinnedPosts: postId } });
-  } else {
-    await Community.findByIdAndUpdate(post.communityId, { $pull: { pinnedPosts: postId } });
+  if (post.communityId) {
+    const cid = post.communityId._id || post.communityId;
+    if (post.isPinned) {
+      await Community.findByIdAndUpdate(cid, { $addToSet: { pinnedPosts: postId } });
+    } else {
+      await Community.findByIdAndUpdate(cid, { $pull: { pinnedPosts: postId } });
+    }
   }
 
   return { isPinned: post.isPinned };

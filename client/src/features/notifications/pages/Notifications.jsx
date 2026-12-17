@@ -1,17 +1,57 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NotificationList } from '../components/NotificationList.jsx';
 import { MarkAsRead } from '../components/MarkAsRead.jsx';
 import { UserAnnouncementsFeed } from '../components/UserAnnouncementsFeed.jsx';
 import { Bell, Megaphone } from 'lucide-react';
+import apiClient from '@services/apiClient.js';
+import toast from 'react-hot-toast';
 
 export const Notifications = () => {
-  const [activeTab, setActiveTab] = useState('announcements'); // Default to Announcements so user immediately sees official posts
-  const [list, setList] = useState([
-    { id: '1', title: 'Welcome to CodeSphere! Sandbox environment active.', time: '1h ago' }
-  ]);
+  const [activeTab, setActiveTab] = useState('announcements');
+  const [list, setList] = useState([]);
+  const [loadingList, setLoadingList] = useState(false);
 
-  const handleDelete = (id) => {
-    setList(list.filter(item => item.id !== id));
+  const loadNotifications = async () => {
+    setLoadingList(true);
+    try {
+      const res = await apiClient.get('/notifications');
+      const items = res.data?.notifications || res.data?.data || [];
+      setList(
+        items.map((n) => ({
+          ...n,
+          id: n._id || n.id,
+          time: n.createdAt ? new Date(n.createdAt).toLocaleString() : n.time || '',
+        }))
+      );
+    } catch (err) {
+      console.warn('Failed to fetch notifications:', err.message);
+    } finally {
+      setLoadingList(false);
+    }
+  };
+
+  useEffect(() => {
+    loadNotifications();
+  }, []);
+
+  const handleDelete = async (id) => {
+    try {
+      await apiClient.delete(`/notifications/${id}`);
+      setList((prev) => prev.filter((item) => (item._id || item.id) !== id));
+      toast.success('Notification deleted');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete notification');
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await apiClient.put('/notifications/mark-all-read');
+      setList((prev) => prev.map((item) => ({ ...item, status: 'Read' })));
+      toast.success('All notifications marked as read');
+    } catch (err) {
+      toast.error(err.message || 'Failed to mark notifications as read');
+    }
   };
 
   return (
@@ -72,10 +112,14 @@ export const Notifications = () => {
               <h2 className="text-base font-bold text-slate-900 dark:text-white">Alert Log Messages</h2>
               <p className="text-xs text-slate-500">Realtime compiler activity updates</p>
             </div>
-            <MarkAsRead onClick={() => setList([])} />
+            <MarkAsRead onClick={handleMarkAllRead} />
           </div>
 
-          <NotificationList items={list} onDelete={handleDelete} />
+          {loadingList ? (
+            <p className="text-xs text-slate-400 py-6 text-center">Loading alerts...</p>
+          ) : (
+            <NotificationList items={list} onDelete={handleDelete} />
+          )}
         </div>
       )}
     </div>

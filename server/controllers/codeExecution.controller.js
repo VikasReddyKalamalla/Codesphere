@@ -48,20 +48,28 @@ const runSandboxCode = asyncHandler(async (req, res) => {
   if (!code || !language) {
     return errorResponse(res, 400, 'Code and language are required');
   }
+  const mongoose = require('mongoose');
+  if (!mongoose.Types.ObjectId.isValid(projectId)) {
+    return errorResponse(res, 400, 'Invalid projectId');
+  }
+  if (!Array.isArray(testCases)) {
+    return errorResponse(res, 400, 'testCases must be an array');
+  }
 
   // Execute code
   const result = await judge0Service.executeCode(code, language, input);
 
   // Run against test cases if provided
   const testResults = [];
-  if (testCases && testCases.length > 0) {
+  if (testCases.length > 0) {
     for (const testCase of testCases) {
-      const testResult = await judge0Service.executeCode(code, language, testCase.input);
+      if (!testCase || testCase.expectedOutput === undefined) continue;
+      const testResult = await judge0Service.executeCode(code, language, testCase.input || '');
       testResults.push({
-        input: testCase.input,
+        input: testCase.input || '',
         expectedOutput: testCase.expectedOutput,
         actualOutput: testResult.output,
-        passed: testResult.output.trim() === testCase.expectedOutput.trim(),
+        passed: String(testResult.output || '').trim() === String(testCase.expectedOutput).trim(),
       });
     }
   }

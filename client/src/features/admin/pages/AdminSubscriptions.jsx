@@ -24,15 +24,30 @@ export const AdminSubscriptions = () => {
     features: 'Multiplayer Codex Rooms, Unlimited Executions, Live Sessions'
   });
 
+  const normalizePlan = (p) => ({
+    id: p._id || p.id || p.name,
+    name: p.displayName || p.name,
+    price: typeof p.monthlyPrice === 'number' ? `$${p.monthlyPrice}` : (p.price || '$0.00'),
+    period: p.period || 'Monthly',
+    features: Array.isArray(p.features)
+      ? p.features
+      : Object.entries(p.features || {})
+          .filter(([, val]) => Boolean(val))
+          .map(([key, val]) => (typeof val === 'number' ? `${key}: ${val === -1 ? 'Unlimited' : val}` : key)),
+    active: p.isActive !== undefined ? p.isActive : (p.active ?? true),
+    subscribers: p.subscribers || 0,
+  });
+
   const loadData = async () => {
     setLoading(true);
     try {
       const res = await apiClient.get('/subscriptions/plans');
-      if (res.data?.data && Array.isArray(res.data.data) && res.data.data.length > 0) {
-        setPlans(res.data.data);
+      const raw = res.data?.data;
+      if (Array.isArray(raw) && raw.length > 0) {
+        setPlans(raw.map(normalizePlan));
       }
-    } catch {
-      // Keep defaults if custom plans not fetched
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load plans');
     } finally {
       setLoading(false);
     }
@@ -65,30 +80,42 @@ export const AdminSubscriptions = () => {
     toast.success('Subscription pricing roster exported to CSV!');
   };
 
-  const handleCreatePlanSubmit = (e) => {
+  const handleCreatePlanSubmit = async (e) => {
     e.preventDefault();
     if (!newPlan.name.trim()) {
       toast.error('Please enter a valid plan name.');
       return;
     }
 
-    const created = {
-      id: `plan_${Date.now()}`,
-      name: newPlan.name,
-      price: newPlan.price,
-      period: newPlan.period,
-      features: [
-        `${newPlan.cpu} / ${newPlan.ram} Resource Quota`,
-        ...newPlan.features.split(',').map(f => f.trim()).filter(Boolean)
-      ],
-      active: true,
-      subscribers: 0
-    };
-
-    setPlans(prev => [...prev, created]);
-    setIsModalOpen(false);
-    setNewPlan({ name: '', price: '$14.99', period: 'Monthly', cpu: '1.5 CPU', ram: '2GB RAM', features: '' });
-    toast.success(`Created new plan tier: "${created.name}"`);
+    const numericPrice = Number.parseFloat(String(newPlan.price).replace(/[^0-9.]/g, '')) || 0;
+    const slug = newPlan.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+    const loader = toast.loading('Creating subscription plan...');
+    try {
+      const payload = {
+        name: `${slug}_${Date.now().toString(36)}`,
+        displayName: newPlan.name.trim(),
+        description: `${newPlan.cpu} / ${newPlan.ram} Resource Quota. ${newPlan.features}`,
+        monthlyPrice: numericPrice,
+        yearlyPrice: Math.round(numericPrice * 10 * 100) / 100,
+        currency: 'USD',
+        isActive: true,
+      };
+      const res = await apiClient.post('/plans', payload);
+      const savedPlan = res.data?.data;
+      setPlans(prev => [...prev, normalizePlan(savedPlan || {
+        ...payload,
+        period: newPlan.period,
+        features: [
+          `${newPlan.cpu} / ${newPlan.ram} Resource Quota`,
+          ...newPlan.features.split(',').map(f => f.trim()).filter(Boolean)
+        ],
+      })]);
+      setIsModalOpen(false);
+      setNewPlan({ name: '', price: '$14.99', period: 'Monthly', cpu: '1.5 CPU', ram: '2GB RAM', features: '' });
+      toast.success(`Created new plan tier: "${payload.displayName}"`, { id: loader });
+    } catch (err) {
+      toast.error(err?.message || 'Failed to create subscription plan', { id: loader });
+    }
   };
 
   return (

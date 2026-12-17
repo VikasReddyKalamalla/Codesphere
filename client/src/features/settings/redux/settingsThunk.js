@@ -22,6 +22,7 @@ import {
   setLoading,
   setSaving,
   setSuccessMessage,
+  setError,
 } from './settingsSlice';
 
 export const loadUserSettingsThunk = () => async (dispatch) => {
@@ -40,18 +41,27 @@ export const loadUserSettingsThunk = () => async (dispatch) => {
 
 import { updateUser } from '@features/auth/redux/authSlice.js';
 
-export const saveSettingsSectionThunk = (section, data) => async (dispatch) => {
+export const saveSettingsSectionThunk = (section, data) => async (dispatch, getState) => {
+  const prevSection = getState().settings?.settings?.[section];
   dispatch(setSaving(true));
+  dispatch(setError(null));
   try {
     dispatch(updateSectionState({ section, data }));
-    await updateSettingsSectionAPI(section, data);
+    const res = await updateSettingsSectionAPI(section, data);
+    if (res.data?.data?.[section]) {
+      dispatch(updateSectionState({ section, data: res.data.data[section] }));
+    }
     if (section === 'account') {
       dispatch(updateUser(data));
     }
     dispatch(setSuccessMessage(`${section.toUpperCase()} preferences saved!`));
     setTimeout(() => dispatch(setSuccessMessage(null)), 3000);
   } catch (err) {
-    console.error(`Failed to save ${section} settings:`, err);
+    if (prevSection) {
+      dispatch(updateSectionState({ section, data: prevSection }));
+    }
+    dispatch(setError(err.message || `Failed to save ${section} settings`));
+    throw err;
   } finally {
     dispatch(setSaving(false));
   }

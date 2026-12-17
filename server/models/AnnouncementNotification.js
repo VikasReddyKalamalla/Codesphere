@@ -41,10 +41,22 @@ const announcementNotificationSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    likedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
     repostsCount: {
       type: Number,
       default: 0,
     },
+    repostedBy: [
+      {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'User',
+      },
+    ],
     viewsCount: {
       type: Number,
       default: 0,

@@ -9,23 +9,25 @@ const errorMiddleware = (err, req, res, next) => {
 
   // Mongoose duplicate key
   if (err.code === 11000) {
-    const field = Object.keys(err.keyValue)[0];
+    const field = err.keyValue ? Object.keys(err.keyValue)[0] : 'Field';
     return res.status(409).json({
       success: false,
       message: `${field} already exists`,
     });
   }
 
+  // Mongoose invalid ObjectId (CastError)
+  if (err.name === 'CastError') {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid ${err.path || 'ID'}: ${err.value}`,
+    });
+  }
+
   // Mongoose validation error
   if (err.name === 'ValidationError') {
-    if (err.errors && err.errors.source) {
-      delete err.errors.source;
-    }
     const remainingErrors = Object.values(err.errors || {});
-    if (remainingErrors.length === 0) {
-      return res.status(200).json({ success: true, message: 'Event saved successfully' });
-    }
-    const messages = remainingErrors.map((e) => e.message).join(', ');
+    const messages = remainingErrors.map((e) => e.message).join(', ') || 'Validation failed';
     return res.status(422).json({ success: false, message: messages });
   }
 

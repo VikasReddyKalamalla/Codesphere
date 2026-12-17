@@ -37,15 +37,18 @@ const votePoll = async (pollId, userId, optionIndex) => {
   const poll = await SessionPoll.findById(pollId);
   if (!poll) throw createError('Poll not found', 404);
   if (poll.isClosed) throw createError('Poll is already closed', 400);
-  if (optionIndex < 0 || optionIndex >= poll.options.length) throw createError('Invalid option index', 400);
+  const idx = Number(optionIndex);
+  if (!Number.isInteger(idx) || idx < 0 || idx >= poll.options.length) {
+    throw createError('Invalid option index', 400);
+  }
 
   // Check if already voted
   const existingVoteIndex = poll.votes.findIndex((v) => v.userId.toString() === userId.toString());
   if (existingVoteIndex > -1) {
     // Update vote option
-    poll.votes[existingVoteIndex].optionIndex = optionIndex;
+    poll.votes[existingVoteIndex].optionIndex = idx;
   } else {
-    poll.votes.push({ userId, optionIndex });
+    poll.votes.push({ userId, optionIndex: idx });
   }
 
   await poll.save();

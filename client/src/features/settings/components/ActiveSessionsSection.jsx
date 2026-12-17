@@ -1,12 +1,17 @@
-import React from 'react';
-import { History, ShieldCheck, Activity } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { History, ShieldCheck } from 'lucide-react';
+import { fetchDevicesThunk, selectDevicesList } from '../redux';
 
 export const ActiveSessionsSection = () => {
-  const sessions = [
-    { id: 1, action: 'Successful Login', browser: 'Chrome 126 on Windows 11', ip: '127.0.0.1', time: 'Just Now', status: 'active' },
-    { id: 2, action: 'OAuth Token Refresh', browser: 'CodeSphere VS Code Plugin', ip: '127.0.0.1', time: '2 hours ago', status: 'completed' },
-    { id: 3, action: 'Successful Login', browser: 'Safari 17 on macOS', ip: '192.168.1.45', time: 'Yesterday at 18:30', status: 'completed' },
-  ];
+  const dispatch = useDispatch();
+  const devices = useSelector(selectDevicesList);
+
+  useEffect(() => {
+    dispatch(fetchDevicesThunk());
+  }, [dispatch]);
+
+  const rows = Array.isArray(devices) ? devices : [];
 
   return (
     <div className="flex flex-col gap-6 animate-fade-in">
@@ -29,17 +34,25 @@ export const ActiveSessionsSection = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
-            {sessions.map((s) => (
-              <tr key={s.id} className="hover:bg-slate-100 dark:hover:bg-slate-800/40 transition-all">
-                <td className="p-4 font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#04AA6D]" /> {s.action}
+            {rows.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="p-6 text-center text-slate-500">
+                  No active device sessions found.
                 </td>
-                <td className="p-4">{s.browser}</td>
-                <td className="p-4 font-mono">{s.ip}</td>
-                <td className="p-4 text-slate-500 dark:text-slate-400">{s.time}</td>
-                <td className="p-4 font-mono uppercase text-[10px] text-emerald-500">{s.status}</td>
               </tr>
-            ))}
+            ) : (
+              rows.map((s) => (
+                <tr key={s._id} className="hover:bg-slate-100 dark:hover:bg-slate-800/40 transition-all">
+                  <td className="p-4 font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#04AA6D]" /> {s.isCurrent ? 'Current Login Session' : 'Authenticated Session'}
+                  </td>
+                  <td className="p-4">{s.deviceName || `${s.browser || 'Browser'} on ${s.os || 'OS'}`}</td>
+                  <td className="p-4 font-mono">{s.ipAddress || '—'}</td>
+                  <td className="p-4 text-slate-500 dark:text-slate-400">{s.lastActiveAt ? new Date(s.lastActiveAt).toLocaleString() : 'Active'}</td>
+                  <td className="p-4 font-mono uppercase text-[10px] text-emerald-500">{s.isCurrent ? 'active' : 'connected'}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

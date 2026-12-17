@@ -31,7 +31,16 @@ const registerForSession = async (sessionId, userId) => {
     status = 'waitlisted';
   }
 
-  const registration = await SessionRegistration.create({ sessionId, userId, status });
+  let registration;
+  if (existing && existing.status === 'cancelled') {
+    existing.status = status;
+    existing.registeredAt = new Date();
+    existing.cancelledAt = null;
+    await existing.save();
+    registration = existing;
+  } else {
+    registration = await SessionRegistration.create({ sessionId, userId, status });
+  }
 
   // Increment registered count (even if waitlisted)
   await LiveSession.findByIdAndUpdate(sessionId, { $inc: { registeredCount: 1 } });
@@ -73,7 +82,7 @@ const getUserRegistrations = async (userId) => {
   const registrations = await SessionRegistration.find({ userId, status: 'registered' })
     .populate({
       path:   'sessionId',
-      select: 'title description startTime endTime status host community',
+      select: 'title description startTime endTime status host community recordingLink duration maxCapacity registeredCount difficulty isPremium tags',
       populate: [
         { path: 'host', select: 'fullName avatar' },
         { path: 'community', select: 'name logo' },

@@ -157,10 +157,17 @@ export const saveWorkspaceMetadata = (meta: WorkspaceMetadata): void => {
 /**
  * Delete workspace
  */
-export const deleteWorkspaceMetadata = (id: string): void => {
+export const deleteWorkspaceMetadata = (id: string, name?: string): void => {
   try {
+    const existing = getSavedWorkspaces().find((w) => w.id === id);
     const list = getSavedWorkspaces().filter((w) => w.id !== id);
     localStorage.setItem(LOCAL_WORKSPACE_LIST_KEY, JSON.stringify(list));
     localStorage.removeItem(`codesphere_ws_${id}_files`);
+    localStorage.removeItem(`codesphere_ws_files_${id}`);
+    const wsName = name || existing?.name;
+    if (wsName) {
+      localStorage.removeItem(`codesphere_ws_${wsName}_files`);
+      localStorage.removeItem(`codesphere_ws_files_${wsName}`);
+    }
   } catch {}
 };

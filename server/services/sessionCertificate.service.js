@@ -10,9 +10,25 @@ const createError = (message, statusCode) => {
 };
 
 const getCertificates = async (userId) => {
-  return SessionCertificate.find({ userId })
-    .populate('sessionId', 'title startTime endTime host')
-    .sort({ createdAt: -1 });
+  const Certificate = require('../models/Certificate');
+  const [sessionCerts, uploadedCerts] = await Promise.all([
+    SessionCertificate.find({ userId })
+      .populate('sessionId', 'title startTime endTime host')
+      .sort({ createdAt: -1 })
+      .lean(),
+    Certificate.find({ userId })
+      .sort({ createdAt: -1 })
+      .lean()
+      .catch(() => []),
+  ]);
+
+  const normalizedUploaded = uploadedCerts.map((c) => ({
+    ...c,
+    sessionId: { title: c.title || 'External Certificate', issuer: c.issuer },
+    type: 'external',
+  }));
+
+  return [...sessionCerts, ...normalizedUploaded];
 };
 
 const generateCertificate = async (sessionId, userId) => {

@@ -16,20 +16,25 @@ export const LeaderboardPage = () => {
 
   useEffect(() => {
     const fetchLeaderboard = async () => {
+      setLoading(true);
       try {
-        const res = await apiClient.get('/tests/leaderboard');
+        const res = await apiClient.get('/tests/leaderboard', { params: { filter } });
         const data = res.data?.data || res.data || res;
         const list = Array.isArray(data) ? data : [];
         setLeaders(list);
         try {
-          sessionStorage.setItem('cs_leaderboard_cache', JSON.stringify(list));
+          if (filter === 'all') {
+            sessionStorage.setItem('cs_leaderboard_cache', JSON.stringify(list));
+          }
         } catch (_) {}
       } catch (err) {
         console.error('Failed to fetch leaderboard:', err);
+      } finally {
+        setLoading(false);
       }
     };
     fetchLeaderboard();
-  }, []);
+  }, [filter]);
 
   const getRankBadge = (rank) => {
     if (rank === 1) return <Crown className="w-6 h-6 text-amber-400 fill-amber-400 animate-bounce drop-shadow-[0_0_8px_rgba(251,191,36,0.6)]" />;

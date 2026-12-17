@@ -23,16 +23,14 @@ export const AuditLogsPage = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const data = await fetchAuditLogsAPI({ page, search: searchTerm });
+      const data = await fetchAuditLogsAPI({ page, action: searchTerm || undefined });
       const list = Array.isArray(data) ? data : (data?.logs || data?.items || []);
-      if (list.length > 0) {
-        setLogs(list.map(l => ({ ...l, severity: l.severity || (l.action?.toLowerCase().includes('failed') ? 'CRITICAL' : 'INFO') })));
-      }
+      setLogs(list.map(l => ({ ...l, severity: l.severity || (l.action?.toLowerCase().includes('failed') ? 'CRITICAL' : 'INFO') })));
       if (data?.pagination?.totalPages) {
         setTotalPages(data.pagination.totalPages);
       }
     } catch (err) {
-      // Keep rich mock defaults if API returns empty
+      toast.error(err?.message || 'Failed to load audit logs');
     } finally {
       setLoading(false);
     }
@@ -40,14 +38,14 @@ export const AuditLogsPage = () => {
 
   useEffect(() => {
     loadData();
-  }, [page]);
+  }, [page, searchTerm]);
 
   const handleExportCSV = () => {
     const headers = ['Log ID', 'Timestamp', 'Admin Email', 'Severity', 'Module', 'Action', 'IP Address'];
     const rows = filteredLogs.map(l => [
       l._id,
       `"${l.createdAt ? new Date(l.createdAt).toISOString() : 'Recently'}"`,
-      `"${l.admin?.email || 'admin@codesphere.io'}"`,
+      `"${l.actor?.email || l.admin?.email || 'admin@codesphere.io'}"`,
       l.severity || 'INFO',
       `"${l.module || 'System'}"`,
       `"${l.action.replace(/"/g, '""')}"`,
@@ -193,7 +191,7 @@ export const AuditLogsPage = () => {
                       )}
                     </td>
                     <td className="py-4 px-6 font-bold text-slate-900 dark:text-white">
-                      {log.admin?.fullName || log.admin?.email || 'System Admin'}
+                      {log.actor?.fullName || log.actor?.email || log.admin?.fullName || log.admin?.email || 'System Admin'}
                     </td>
                     <td className="py-4 px-6">
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">

@@ -1,7 +1,7 @@
 import apiClient from '@services/axios.js';
 
-export const fetchWorkspacesAPI = async () => {
-  const res = await apiClient.get('/workspaces/my');
+export const fetchWorkspacesAPI = async (params) => {
+  const res = await apiClient.get('/workspaces/my', { params });
   return res.data;
 };
 
@@ -85,7 +85,7 @@ export const fetchWorkspaceChatsAPI = async (workspaceId) => {
 };
 
 export const searchWorkspaceChatsAPI = async (workspaceId, query) => {
-  const res = await apiClient.get(`/workspaces/${workspaceId}/chats/search?query=${query}`);
+  const res = await apiClient.get(`/workspaces/${workspaceId}/chats/search?query=${encodeURIComponent(query || '')}`);
   return res.data;
 };
 

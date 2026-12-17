@@ -62,6 +62,15 @@ const getNotificationById = async (req, res) => {
 const createNotification = async (req, res) => {
   const notification = await notificationService.createNotification(req.body);
 
+  if (!notification) {
+    return res.status(200).json({
+      success: true,
+      skipped: true,
+      message: 'Notification skipped per recipient preferences',
+      notification: null,
+    });
+  }
+
   res.status(201).json({
     success: true,
     message: 'Notification created successfully',

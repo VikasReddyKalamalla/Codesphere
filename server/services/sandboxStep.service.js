@@ -67,7 +67,8 @@ const updateStep = async (stepId, body, userId, userRole) => {
     if (duplicate) throw createError(`Step number ${body.stepNumber} already exists in this project`, 409);
   }
 
-  return SandboxStep.findByIdAndUpdate(stepId, body, { new: true, runValidators: true });
+  const { projectId: _pid, ...safeBody } = body || {};
+  return SandboxStep.findByIdAndUpdate(stepId, safeBody, { new: true, runValidators: true });
 };
 
 // ─── DELETE STEP ──────────────────────────────────────────────────────────────
@@ -87,11 +88,25 @@ const deleteStep = async (stepId, userId, userRole) => {
 const reorderSteps = async (projectId, orderedIds, userId, userRole) => {
   await assertInstructor(projectId, userId, userRole);
 
-  const updates = orderedIds.map((id, index) =>
-    SandboxStep.findByIdAndUpdate(id, { stepNumber: index + 1 })
-  );
+  if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
+    throw createError('orderedIds array is required', 400);
+  }
 
-  await Promise.all(updates);
+  const existingSteps = await SandboxStep.find({ projectId }).select('_id').lean();
+  const validSet = new Set(existingSteps.map((s) => String(s._id)));
+  for (const id of orderedIds) {
+    if (!validSet.has(String(id))) {
+      throw createError('One or more step IDs do not belong to this project', 400);
+    }
+  }
+
+  // Two-pass negative temporary step numbers to avoid E11000 unique (projectId, stepNumber) collision
+  for (let i = 0; i < orderedIds.length; i++) {
+    await SandboxStep.findOneAndUpdate({ _id: orderedIds[i], projectId }, { stepNumber: -(i + 1) });
+  }
+  for (let i = 0; i < orderedIds.length; i++) {
+    await SandboxStep.findOneAndUpdate({ _id: orderedIds[i], projectId }, { stepNumber: i + 1 });
+  }
 
   return SandboxStep.find({ projectId }).sort({ stepNumber: 1 });
 };

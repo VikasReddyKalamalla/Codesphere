@@ -51,7 +51,7 @@ apiClient.interceptors.response.use(
       }
     }
 
-    return Promise.reject({ message, status, data: error.response?.data });
+    return Promise.reject({ message, status, data: error.response?.data, response: error.response });
   }
 );
 

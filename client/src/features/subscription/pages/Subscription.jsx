@@ -22,6 +22,7 @@ import {
   setActiveViewTab,
   selectPlans,
   selectCurrentSubscription,
+  selectActiveCoupons,
   selectSelectedBillingCycle,
   setSelectedBillingCycle,
   selectCurrency,
@@ -36,6 +37,9 @@ export const Subscription = () => {
   const activeTab = useSelector(selectActiveViewTab);
   const plans = useSelector(selectPlans);
   const currentSub = useSelector(selectCurrentSubscription);
+  const activeCoupons = useSelector(selectActiveCoupons);
+  const currentUser = useSelector((state) => state.auth?.user);
+  const isAdmin = currentUser?.role === 'admin';
   const cycle = useSelector(selectSelectedBillingCycle);
   const currency = useSelector(selectCurrency);
 
@@ -53,7 +57,7 @@ export const Subscription = () => {
     { id: 'coupons', label: 'Coupons', icon: Ticket },
     { id: 'referral', label: 'Referral Rewards', icon: Share2, badge: 'Earn ₹250' },
     { id: 'ai_insights', label: 'AI Cost Insights', icon: Sparkles },
-    { id: 'admin', label: 'Admin Console', icon: ShieldCheck },
+    ...(isAdmin ? [{ id: 'admin', label: 'Admin Console', icon: ShieldCheck }] : []),
   ];
 
   const planName = currentSub?.planName?.toUpperCase() || 'FREE STARTER';
@@ -111,18 +115,25 @@ export const Subscription = () => {
               <h2 className="text-xl font-bold text-slate-900 dark:text-white">Coupons & Special Offers</h2>
               <p className="text-xs text-slate-600 dark:text-slate-400">Active promo codes and seasonal promotional discounts</p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div className="p-6 rounded-3xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex flex-col gap-3">
-                <span className="text-sm font-bold text-[#04AA6D] dark:text-emerald-400 font-mono">STUDENTPRO50</span>
-                <p className="text-xs text-slate-600 dark:text-slate-300">Flat 50% Off on Student Pro annual subscription</p>
-                <div className="text-[10px] text-slate-400">Valid until Dec 31, 2026</div>
+            {activeCoupons.length === 0 ? (
+              <div className="p-8 rounded-3xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 text-center text-xs text-slate-500">
+                No active promo codes available right now. Check back soon or earn credits via referrals.
               </div>
-              <div className="p-6 rounded-3xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex flex-col gap-3">
-                <span className="text-sm font-bold text-teal-600 dark:text-teal-400 font-mono">CODESPHERE2026</span>
-                <p className="text-xs text-slate-600 dark:text-slate-300">Save ₹1,000 on Team Professional subscription</p>
-                <div className="text-[10px] text-slate-400">Valid for first 500 team accounts</div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                {activeCoupons.map((coupon) => (
+                  <div key={coupon._id || coupon.code} className="p-6 rounded-3xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex flex-col gap-3">
+                    <span className="text-sm font-bold text-[#04AA6D] dark:text-emerald-400 font-mono">{coupon.code}</span>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      {coupon.title || (coupon.discountType === 'percentage' ? `Save ${coupon.discountValue}%` : `Flat ₹${coupon.discountValue} off`)}
+                    </p>
+                    <div className="text-[10px] text-slate-400">
+                      Valid until {coupon.validUntil ? new Date(coupon.validUntil).toLocaleDateString() : 'Limited time'}
+                    </div>
+                  </div>
+                ))}
               </div>
-            </div>
+            )}
           </div>
         );
       case 'referral':
@@ -130,7 +141,7 @@ export const Subscription = () => {
       case 'ai_insights':
         return <AIBillingInsightsView />;
       case 'admin':
-        return <AdminBillingDashboardView />;
+        return isAdmin ? <AdminBillingDashboardView /> : null;
 
       case 'overview':
       default:

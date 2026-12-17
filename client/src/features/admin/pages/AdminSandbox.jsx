@@ -46,7 +46,7 @@ export const AdminSandbox = () => {
 
     const loader = toast.loading('Creating sandbox project template...');
     try {
-      await apiClient.post('/sandbox/projects', {
+      await apiClient.post('/sandbox', {
         title: newTitle,
         language: newLanguage,
         difficulty: newDifficulty,

@@ -23,6 +23,8 @@ const activityLogSchema = new mongoose.Schema(
         'Learning',
         'Auth',
         'Assessment',
+        'SETTINGS',
+        'Settings',
       ],
       index: true,
     },

@@ -32,16 +32,29 @@ const getModuleById = async (id) => {
   return mod;
 };
 
+const assertPathOwnerOrAdmin = async (learningPathId, userId, userRole) => {
+  const path = await LearningPath.findById(learningPathId);
+  if (!path) throw createError('Learning path not found', 404);
+  if (
+    userRole &&
+    userRole !== 'admin' &&
+    path.createdBy &&
+    userId &&
+    path.createdBy.toString() !== userId.toString()
+  ) {
+    throw createError('You are not authorized to modify modules in this learning path', 403);
+  }
+  return path;
+};
+
 // ─── CREATE ───────────────────────────────────────────────────────────────────
-const createModule = async (body) => {
+const createModule = async (body, userId, userRole) => {
   const { learningPathId, title, order } = body;
   if (!learningPathId) throw createError('learningPathId is required', 400);
   if (!title)          throw createError('Title is required', 400);
   if (!order)          throw createError('Order is required', 400);
 
-  // Verify parent learning path exists
-  const path = await LearningPath.findById(learningPathId);
-  if (!path) throw createError('Learning path not found', 404);
+  await assertPathOwnerOrAdmin(learningPathId, userId, userRole);
 
   const mod = await Module.create(body);
 
@@ -54,9 +67,11 @@ const createModule = async (body) => {
 };
 
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
-const updateModule = async (id, body) => {
+const updateModule = async (id, body, userId, userRole) => {
   const mod = await Module.findById(id);
   if (!mod) throw createError('Module not found', 404);
+
+  await assertPathOwnerOrAdmin(mod.learningPathId, userId, userRole);
 
   // Prevent re-assigning parent path
   delete body.learningPathId;
@@ -65,9 +80,11 @@ const updateModule = async (id, body) => {
 };
 
 // ─── DELETE ───────────────────────────────────────────────────────────────────
-const deleteModule = async (id) => {
+const deleteModule = async (id, userId, userRole) => {
   const mod = await Module.findById(id);
   if (!mod) throw createError('Module not found', 404);
+
+  await assertPathOwnerOrAdmin(mod.learningPathId, userId, userRole);
 
   // Remove module reference from LearningPath
   await LearningPath.findByIdAndUpdate(mod.learningPathId, {

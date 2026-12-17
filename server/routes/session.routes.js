@@ -40,6 +40,11 @@ const { restrictTo } = require('../middlewares/role.middleware');
 // ─── Certificates General ─────────────────────────────────────────────────────
 router.get('/my-certificates', protect, getCertificates);
 
+// ─── Session Requests (must come before /:id) ─────────────────────────────────
+router.post  ('/requests', protect, createSessionRequest);
+router.get   ('/requests', protect, restrictTo('admin'), getSessionRequests);
+router.put   ('/requests/:id', protect, restrictTo('admin'), updateSessionRequestStatus);
+
 // ─── Session CRUD ─────────────────────────────────────────────────────────────
 router.get   ('/',    protect, getAllSessions);
 router.get   ('/my-sessions', protect, getUserRegistrations);
@@ -47,11 +52,6 @@ router.get   ('/:id', protect, getSessionById);
 router.post  ('/',    protect, restrictTo('instructor', 'admin'), createSession);
 router.put   ('/:id', protect, updateSession);
 router.delete('/:id', protect, deleteSession);
-
-// ─── Session Requests ─────────────────────────────────────────────────────────
-router.post  ('/requests', protect, createSessionRequest);
-router.get   ('/requests', protect, restrictTo('admin'), getSessionRequests);
-router.put   ('/requests/:id', protect, restrictTo('admin'), updateSessionRequestStatus);
 
 // ─── Lifecycle ────────────────────────────────────────────────────────────────
 router.patch('/:id/publish',  protect, publishSession);

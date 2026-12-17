@@ -41,20 +41,20 @@ export const ModerationQueue = () => {
     try {
       await approveModerationItemAPI(id);
       toast.success(`Approved content and dismissed flags for "${title}"`);
-    } catch {
-      toast.success(`Approved content and dismissed flags for "${title}"`);
+      setItems(prev => prev.filter(i => i._id !== id));
+    } catch (err) {
+      toast.error(err?.message || `Failed to approve "${title}"`);
     }
-    setItems(prev => prev.filter(i => i._id !== id));
   };
 
   const handleRemove = async (id, title) => {
     try {
       await rejectModerationItemAPI(id, 'Removed due to community guidelines violation');
-      toast.error(`Removed flagged item "${title}"`);
-    } catch {
-      toast.error(`Removed flagged item "${title}"`);
+      toast.success(`Removed flagged item "${title}"`);
+      setItems(prev => prev.filter(i => i._id !== id));
+    } catch (err) {
+      toast.error(err?.message || `Failed to remove "${title}"`);
     }
-    setItems(prev => prev.filter(i => i._id !== id));
   };
 
   const filtered = items.filter(item => {

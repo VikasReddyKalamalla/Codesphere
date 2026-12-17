@@ -212,6 +212,7 @@ const AppRoutes = () => {
         <Route path={ROUTES.COMMUNITY}          element={<CommunityPage />} />
         <Route path={ROUTES.COMMUNITY_CREATE}   element={<CreateCommunityPage />} />
         <Route path={ROUTES.COMMUNITY_DETAIL}   element={<CommunityDetailPage />} />
+        <Route path={ROUTES.POST_DETAIL}        element={<CommunityDetailPage />} />
         <Route path={ROUTES.COMMUNITY_SETTINGS} element={<CommunitySettingsPage />} />
 
         {/* Sessions */}

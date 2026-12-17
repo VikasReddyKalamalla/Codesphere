@@ -16,19 +16,19 @@ const getModuleById = asyncHandler(async (req, res) => {
 
 // POST /api/modules
 const createModule = asyncHandler(async (req, res) => {
-  const data = await moduleService.createModule(req.body);
+  const data = await moduleService.createModule(req.body, req.user._id, req.user.role);
   return successResponse(res, 201, 'Module created successfully', data);
 });
 
 // PUT /api/modules/:id
 const updateModule = asyncHandler(async (req, res) => {
-  const data = await moduleService.updateModule(req.params.id, req.body);
+  const data = await moduleService.updateModule(req.params.id, req.body, req.user._id, req.user.role);
   return successResponse(res, 200, 'Module updated successfully', data);
 });
 
 // DELETE /api/modules/:id
 const deleteModule = asyncHandler(async (req, res) => {
-  await moduleService.deleteModule(req.params.id);
+  await moduleService.deleteModule(req.params.id, req.user._id, req.user.role);
   return successResponse(res, 200, 'Module deleted successfully');
 });
 

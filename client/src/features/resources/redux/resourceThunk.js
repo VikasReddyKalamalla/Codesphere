@@ -10,6 +10,9 @@ import {
   rateResourceAPI,
   addCommentAPI,
   trackDownloadAPI,
+  addResourceBookmarkAPI,
+  removeResourceBookmarkAPI,
+  fetchUserBookmarksAPI,
 } from '../services/resourceAPI.js';
 
 import {
@@ -20,6 +23,8 @@ import {
   setSelectedResource,
   addResourceItem,
   removeResourceItem,
+  setBookmarks,
+  toggleBookmark,
 } from './resourceSlice.js';
 
 export const fetchResourcesThunk = (params) => async (dispatch) => {
@@ -100,6 +105,31 @@ export const deleteResourceThunk = (id) => async (dispatch) => {
     dispatch(removeResourceItem(id));
   } catch (err) {
     console.error('Error deleting resource:', err);
+    throw err;
+  }
+};
+
+export const fetchResourceBookmarksThunk = () => async (dispatch) => {
+  try {
+    const res = await fetchUserBookmarksAPI();
+    const list = res?.data?.resources || res?.resources || res?.data || [];
+    dispatch(setBookmarks(Array.isArray(list) ? list : []));
+  } catch (err) {
+    // Ignore if unauthenticated
+  }
+};
+
+export const toggleResourceBookmarkThunk = (id) => async (dispatch, getState) => {
+  const isAlreadyBookmarked = (getState().resources?.userBookmarks || []).includes(String(id));
+  dispatch(toggleBookmark(id));
+  try {
+    if (isAlreadyBookmarked) {
+      await removeResourceBookmarkAPI(id);
+    } else {
+      await addResourceBookmarkAPI(id);
+    }
+  } catch (err) {
+    dispatch(toggleBookmark(id));
     throw err;
   }
 };

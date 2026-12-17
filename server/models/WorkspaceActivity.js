@@ -38,6 +38,8 @@ const workspaceActivitySchema = new mongoose.Schema(
         'terminal_used',
         'preview_opened',
         'github_linked',
+        'github_import',
+        'github_commit',
       ],
       required: [true, 'Activity type is required'],
     },

@@ -78,12 +78,15 @@ export const CreateTestModal = ({ onClose, onSubmit }) => {
     });
   };
 
+  const [submitting, setSubmitting] = useState(false);
+
   const handleRemoveQuestion = (id) => {
     setQuestions(prev => prev.filter(q => q.id !== id));
   };
 
-  const handleSubmitAll = (e) => {
+  const handleSubmitAll = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!formData.title.trim()) {
       return toast.error('Assessment title is required');
     }
@@ -94,9 +97,18 @@ export const CreateTestModal = ({ onClose, onSubmit }) => {
       questions: questions
     };
 
-    onSubmit && onSubmit(finalPayload);
-    toast.success('Assessment with question templates created!');
-    onClose();
+    setSubmitting(true);
+    try {
+      if (onSubmit) {
+        await onSubmit(finalPayload);
+      }
+      toast.success('Assessment with question templates created!');
+      onClose();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to create assessment');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

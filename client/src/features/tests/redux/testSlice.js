@@ -78,10 +78,15 @@ const testSlice = createSlice({
     setSearchQuery: (state, action) => {
       state.searchQuery = action.payload;
     },
+    setTestBookmarks: (state, action) => {
+      state.userBookmarks = Array.isArray(action.payload)
+        ? action.payload.map((b) => String(b._id || b.id || b))
+        : [];
+    },
     toggleTestBookmark: (state, action) => {
-      const id = action.payload;
+      const id = String(action.payload);
       if (state.userBookmarks.includes(id)) {
-        state.userBookmarks = state.userBookmarks.filter(bId => bId !== id);
+        state.userBookmarks = state.userBookmarks.filter(bId => String(bId) !== id);
       } else {
         state.userBookmarks.push(id);
       }
@@ -111,6 +116,7 @@ export const {
   setActiveCategory,
   setActiveDifficulty,
   setSearchQuery,
+  setTestBookmarks,
   toggleTestBookmark,
   addTestItem,
   resetTestFilters,

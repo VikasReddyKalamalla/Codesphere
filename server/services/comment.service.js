@@ -85,18 +85,34 @@ const deleteComment = async (id, userId, userRole) => {
   if (!comment) throw createError('Comment not found', 404);
 
   const isAuthor = comment.author.toString() === userId.toString();
+  let isCommunityModerator = false;
+
   if (!isAuthor && userRole !== 'admin') {
+    const post = await Post.findById(comment.postId).populate('communityId', 'owner moderators');
+    if (post?.communityId) {
+      const uid = userId.toString();
+      isCommunityModerator =
+        post.communityId.owner?.toString() === uid ||
+        (post.communityId.moderators || []).some((m) => m.toString() === uid);
+    }
+  }
+
+  if (!isAuthor && !isCommunityModerator && userRole !== 'admin') {
     throw createError('You can only delete your own comments', 403);
   }
 
-  // Remove from post
+  // Find child replies so we pull all deleted comment IDs and decrement commentCount accurately
+  const childReplies = await Comment.find({ parentComment: id }).select('_id').lean();
+  const idsToRemove = [comment._id, ...childReplies.map((r) => r._id)];
+
   await Post.findByIdAndUpdate(comment.postId, {
-    $pull: { comments: comment._id },
-    $inc:  { commentCount: -1 },
+    $pull: { comments: { $in: idsToRemove } },
+    $inc:  { commentCount: -idsToRemove.length },
   });
 
-  // Delete replies too
-  await Comment.deleteMany({ parentComment: id });
+  if (childReplies.length > 0) {
+    await Comment.deleteMany({ parentComment: id });
+  }
 
   await comment.deleteOne();
 };

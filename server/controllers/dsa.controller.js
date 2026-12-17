@@ -689,8 +689,29 @@ const getTopicBySlug = asyncHandler(async (req, res) => {
   if (isMongoConnected()) {
     topic = await DSATopic.findOne({ slug, isPublished: true }).catch(() => null);
     if (topic) {
-      sections = await DSASection.find({ topicId: topic._id }).sort({ order: 1 }).catch(() => []);
-      problems = await DSAProblem.find({ topicId: topic._id, isPublished: true }).sort({ order: 1 }).catch(() => []);
+      const dbSections = await DSASection.find({ topicId: topic._id }).sort({ order: 1 }).lean().catch(() => []);
+      problems = await DSAProblem.find({ topicId: topic._id, isPublished: true }).sort({ order: 1 }).lean().catch(() => []);
+      if (dbSections.length > 0) {
+        const bySection = {};
+        for (const p of problems) {
+          const sid = p.sectionId ? String(p.sectionId) : 'unsectioned';
+          if (!bySection[sid]) bySection[sid] = [];
+          bySection[sid].push(p);
+        }
+        sections = dbSections.map((s) => ({
+          ...s,
+          problems: bySection[String(s._id)] || [],
+        }));
+      } else if (problems.length > 0) {
+        const easyP = problems.filter((p) => p.difficulty === 'easy');
+        const medP  = problems.filter((p) => p.difficulty === 'medium');
+        const hardP = problems.filter((p) => p.difficulty === 'hard');
+        sections = [
+          { _id: 's_easy', title: `Easy Questions (${easyP.length})`, order: 1, problems: easyP },
+          { _id: 's_med', title: `Medium Questions (${medP.length})`, order: 2, problems: medP },
+          { _id: 's_hard', title: `Hard Questions (${hardP.length})`, order: 3, problems: hardP },
+        ].filter((s) => s.problems.length > 0);
+      }
     }
   }
 
@@ -753,10 +774,17 @@ const getProblemBySlug = asyncHandler(async (req, res) => {
   problem.hiddenTestCount = (problem.testCases || []).filter(tc => tc.isHidden).length;
   delete problem.testCases;
 
-  const userProg = (inMemoryUserProgress[userId] || {})[problem._id] || {};
+  const userProg = await (async () => {
+    if (isMongoConnected() && mongoose.Types.ObjectId.isValid(String(userId)) && mongoose.Types.ObjectId.isValid(String(problem._id))) {
+      const dbProg = await DSAUserProgress.findOne({ userId, problemId: problem._id }).lean().catch(() => null);
+      if (dbProg) return dbProg;
+    }
+    return (inMemoryUserProgress[String(userId)] || {})[String(problem._id)] || {};
+  })();
   problem.userStatus = userProg.status || 'not_started';
   problem.bookmarkLabels = userProg.bookmarkLabels || [];
   problem.personalNotes = userProg.personalNotes || '';
+  problem.editorialUnlocked = Boolean(userProg.editorialUnlocked);
 
   return successResponse(res, 200, 'Problem detail retrieved', { problem });
 });
@@ -883,15 +911,64 @@ const submitCode = asyncHandler(async (req, res) => {
   }
 
   const finalStatus = allPassed ? 'solved' : 'in_progress';
-  if (!inMemoryUserProgress[userId]) inMemoryUserProgress[userId] = {};
-  inMemoryUserProgress[userId][problem._id] = {
-    ...(inMemoryUserProgress[userId][problem._id] || {}),
+  const uidStr = String(userId);
+  const pidStr = String(problem._id);
+  if (!inMemoryUserProgress[uidStr]) inMemoryUserProgress[uidStr] = {};
+  inMemoryUserProgress[uidStr][pidStr] = {
+    ...(inMemoryUserProgress[uidStr][pidStr] || {}),
     status: finalStatus,
     topicSlug: problem.topicId?.slug || 'basics',
+    problemId: { _id: problem._id, title: problem.title, slug: problem.slug, difficulty: problem.difficulty },
+    updatedAt: new Date(),
   };
 
+  let savedSubmission = { language, status: finalStatus, submittedAt: new Date() };
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(uidStr) && mongoose.Types.ObjectId.isValid(pidStr)) {
+    const subDoc = await DSASubmission.create({
+      userId,
+      problemId: problem._id,
+      language: String(language || 'javascript').toLowerCase(),
+      code: String(code || ''),
+      status: allPassed ? 'accepted' : 'wrong_answer',
+      testResults,
+      totalTests: testResults.length,
+      passedTests: testResults.filter((t) => t.passed).length,
+    }).catch(() => null);
+    if (subDoc) savedSubmission = subDoc;
+
+    const topicObjId = problem.topicId?._id || problem.topicId;
+    if (mongoose.Types.ObjectId.isValid(String(topicObjId))) {
+      await DSAUserProgress.findOneAndUpdate(
+        { userId, problemId: problem._id },
+        {
+          $set: {
+            topicId: topicObjId,
+            status: finalStatus,
+            lastAttemptAt: new Date(),
+            ...(allPassed ? { solvedAt: new Date() } : {}),
+          },
+          $inc: { attempts: 1 },
+        },
+        { upsert: true, new: true }
+      ).catch(() => null);
+    }
+
+    const diffField = problem.difficulty === 'easy' ? 'easySolved' : problem.difficulty === 'hard' ? 'hardSolved' : 'mediumSolved';
+    await DSAUserStats.findOneAndUpdate(
+      { userId },
+      {
+        $inc: {
+          totalAttempts: 1,
+          ...(allPassed ? { totalAccepted: 1, totalSolved: 1, [diffField]: 1 } : {}),
+        },
+        ...(allPassed ? { $set: { lastSolvedDate: new Date() } } : {}),
+      },
+      { upsert: true, new: true }
+    ).catch(() => null);
+  }
+
   return successResponse(res, 200, allPassed ? 'Solution accepted! 🎉' : 'Submission evaluated', {
-    submission: { language, status: finalStatus, submittedAt: new Date() },
+    submission: savedSubmission,
     testResults,
     allPassed,
     totalTests: testResults.length,
@@ -902,7 +979,40 @@ const submitCode = asyncHandler(async (req, res) => {
 
 const getDashboard = asyncHandler(async (req, res) => {
   const userId = req.user?._id || 'mock_user_1';
-  const userProgMap = inMemoryUserProgress[userId] || {};
+  const uidStr = String(userId);
+
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(uidStr)) {
+    const [dbStats, solvedDocs, totalProblemsCount, revisionCount] = await Promise.all([
+      DSAUserStats.findOne({ userId }).lean().catch(() => null),
+      DSAUserProgress.find({ userId, status: 'solved' })
+        .sort({ solvedAt: -1, updatedAt: -1 })
+        .limit(10)
+        .populate('problemId', 'title slug difficulty')
+        .lean()
+        .catch(() => []),
+      DSAProblem.countDocuments({ isPublished: true }).catch(() => 0),
+      DSAUserProgress.countDocuments({ userId, status: 'needs_revision' }).catch(() => 0),
+    ]);
+
+    if (dbStats || solvedDocs.length > 0) {
+      return successResponse(res, 200, 'Dashboard data retrieved', {
+        stats: {
+          totalSolved: dbStats?.totalSolved ?? solvedDocs.length,
+          easySolved: dbStats?.easySolved ?? 0,
+          mediumSolved: dbStats?.mediumSolved ?? 0,
+          hardSolved: dbStats?.hardSolved ?? 0,
+          currentStreak: dbStats?.currentStreak ?? (solvedDocs.length > 0 ? 1 : 0),
+          averageSolveTime: dbStats?.averageSolveTime || 15,
+        },
+        totalProblems: totalProblemsCount || 446,
+        recentlySolved: solvedDocs,
+        recommendedProblem: GENERATED_MOCK_PROBLEMS[(dbStats?.totalSolved || 0) % GENERATED_MOCK_PROBLEMS.length],
+        revisionDue: revisionCount,
+      });
+    }
+  }
+
+  const userProgMap = inMemoryUserProgress[uidStr] || {};
   const userEntries = Object.values(userProgMap);
 
   const solvedItems = userEntries.filter(p => p.status === 'solved');
@@ -926,7 +1036,10 @@ const getDashboard = asyncHandler(async (req, res) => {
       averageSolveTime,
     },
     totalProblems: 446,
-    recentlySolved: solvedItems.slice(-5),
+    recentlySolved: solvedItems.slice(-5).map((item) => ({
+      ...item,
+      problemId: item.problemId || { title: item.title || item.slug || 'Solved Problem', slug: item.slug },
+    })),
     recommendedProblem: GENERATED_MOCK_PROBLEMS[totalSolved % GENERATED_MOCK_PROBLEMS.length],
     revisionDue: 0,
   });
@@ -965,11 +1078,47 @@ const simulateActivity = asyncHandler(async (req, res) => {
   return getDashboard(req, res);
 });
 
+const findProblemBySlug = async (slug) => {
+  if (isMongoConnected()) {
+    const dbProb = await DSAProblem.findOne({ slug, isPublished: true }).lean().catch(() => null);
+    if (dbProb) return dbProb;
+  }
+  return GENERATED_MOCK_PROBLEMS.find((p) => p.slug === slug) || null;
+};
+
+const getEditorial = asyncHandler(async (req, res) => {
+  const problem = await findProblemBySlug(req.params.slug);
+  if (!problem) return errorResponse(res, 404, 'Problem not found');
+  return successResponse(res, 200, 'Editorial retrieved', {
+    editorial: problem.editorial || '## Optimal Solution Breakdown\n\nDetailed Big-O analysis.',
+  });
+});
+
 const unlockEditorial = asyncHandler(async (req, res) => {
   const { slug } = req.params;
-  const problem = GENERATED_MOCK_PROBLEMS.find(p => p.slug === slug);
+  const userId = req.user?._id || 'mock_user_1';
+  const problem = await findProblemBySlug(slug);
+  if (!problem) return errorResponse(res, 404, 'Problem not found');
+
+  const uidStr = String(userId);
+  const pidStr = String(problem._id);
+  if (!inMemoryUserProgress[uidStr]) inMemoryUserProgress[uidStr] = {};
+  inMemoryUserProgress[uidStr][pidStr] = { ...(inMemoryUserProgress[uidStr][pidStr] || {}), editorialUnlocked: true };
+
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(uidStr) && mongoose.Types.ObjectId.isValid(pidStr)) {
+    const topicObjId = problem.topicId?._id || problem.topicId;
+    if (mongoose.Types.ObjectId.isValid(String(topicObjId))) {
+      await DSAUserProgress.findOneAndUpdate(
+        { userId, problemId: problem._id },
+        { $set: { topicId: topicObjId, editorialUnlocked: true } },
+        { upsert: true }
+      ).catch(() => null);
+    }
+  }
+
   return successResponse(res, 200, 'Editorial unlocked', {
-    editorial: problem?.editorial || '## Optimal Solution Breakdown\n\nDetailed Big-O analysis.',
+    editorial: problem.editorial || '## Optimal Solution Breakdown\n\nDetailed Big-O analysis.',
+    editorialUnlocked: true,
   });
 });
 
@@ -977,41 +1126,204 @@ const saveNotes = asyncHandler(async (req, res) => {
   const { slug } = req.params;
   const { notes } = req.body;
   const userId = req.user?._id || 'mock_user_1';
-  if (!inMemoryUserProgress[userId]) inMemoryUserProgress[userId] = {};
-  inMemoryUserProgress[userId][slug] = { ...(inMemoryUserProgress[userId][slug] || {}), personalNotes: notes };
-  return successResponse(res, 200, 'Notes saved', { notes });
+  const problem = await findProblemBySlug(slug);
+  if (!problem) return errorResponse(res, 404, 'Problem not found');
+
+  const uidStr = String(userId);
+  const pidStr = String(problem._id);
+  if (!inMemoryUserProgress[uidStr]) inMemoryUserProgress[uidStr] = {};
+  inMemoryUserProgress[uidStr][pidStr] = { ...(inMemoryUserProgress[uidStr][pidStr] || {}), personalNotes: notes || '' };
+
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(uidStr) && mongoose.Types.ObjectId.isValid(pidStr)) {
+    const topicObjId = problem.topicId?._id || problem.topicId;
+    if (mongoose.Types.ObjectId.isValid(String(topicObjId))) {
+      await DSAUserProgress.findOneAndUpdate(
+        { userId, problemId: problem._id },
+        { $set: { topicId: topicObjId, personalNotes: notes || '' } },
+        { upsert: true }
+      ).catch(() => null);
+    }
+  }
+
+  return successResponse(res, 200, 'Notes saved', { notes: notes || '' });
+});
+
+const updateProgress = asyncHandler(async (req, res) => {
+  const { slug } = req.params;
+  const { status } = req.body || {};
+  const userId = req.user?._id || 'mock_user_1';
+  const problem = await findProblemBySlug(slug);
+  if (!problem) return errorResponse(res, 404, 'Problem not found');
+
+  const nextStatus = ['not_started', 'in_progress', 'solved', 'needs_revision'].includes(status) ? status : 'in_progress';
+  const uidStr = String(userId);
+  const pidStr = String(problem._id);
+  if (!inMemoryUserProgress[uidStr]) inMemoryUserProgress[uidStr] = {};
+  inMemoryUserProgress[uidStr][pidStr] = {
+    ...(inMemoryUserProgress[uidStr][pidStr] || {}),
+    status: nextStatus,
+    problemId: { _id: problem._id, title: problem.title, slug: problem.slug, difficulty: problem.difficulty },
+    updatedAt: new Date(),
+  };
+
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(uidStr) && mongoose.Types.ObjectId.isValid(pidStr)) {
+    const topicObjId = problem.topicId?._id || problem.topicId;
+    if (mongoose.Types.ObjectId.isValid(String(topicObjId))) {
+      await DSAUserProgress.findOneAndUpdate(
+        { userId, problemId: problem._id },
+        { $set: { topicId: topicObjId, status: nextStatus, ...(nextStatus === 'solved' ? { solvedAt: new Date() } : {}) } },
+        { upsert: true }
+      ).catch(() => null);
+    }
+  }
+
+  return successResponse(res, 200, 'Progress updated', { status: nextStatus });
 });
 
 const getSubmissions = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Submissions retrieved', { submissions: [] });
+  const userId = req.user?._id;
+  const problem = await findProblemBySlug(req.params.slug);
+  if (!problem || !userId || !isMongoConnected() || !mongoose.Types.ObjectId.isValid(String(userId)) || !mongoose.Types.ObjectId.isValid(String(problem._id))) {
+    return successResponse(res, 200, 'Submissions retrieved', { submissions: [] });
+  }
+  const submissions = await DSASubmission.find({ userId, problemId: problem._id }).sort({ submittedAt: -1 }).limit(20).lean().catch(() => []);
+  return successResponse(res, 200, 'Submissions retrieved', { submissions });
 });
 
 const getProgress = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Progress retrieved', { topicProgress: [], stats: {} });
+  const userId = req.user?._id;
+  if (!userId || !isMongoConnected() || !mongoose.Types.ObjectId.isValid(String(userId))) {
+    return successResponse(res, 200, 'Progress retrieved', { topicProgress: [], stats: {} });
+  }
+  const [topicProgress, stats] = await Promise.all([
+    DSAUserProgress.find({ userId }).populate('problemId', 'title slug difficulty').lean().catch(() => []),
+    DSAUserStats.findOne({ userId }).lean().catch(() => ({})),
+  ]);
+  return successResponse(res, 200, 'Progress retrieved', { topicProgress, stats: stats || {} });
 });
 
 const getRevisionList = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Revision list retrieved', { revisionItems: [] });
+  const userId = req.user?._id || 'mock_user_1';
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(String(userId))) {
+    const items = await DSAUserProgress.find({
+      userId,
+      $or: [{ status: 'needs_revision' }, { bookmarkLabels: 'needs_revision' }],
+    })
+      .populate({ path: 'problemId', select: 'title slug difficulty topicId', populate: { path: 'topicId', select: 'title slug' } })
+      .lean()
+      .catch(() => []);
+    return successResponse(res, 200, 'Revision list retrieved', { items, revisionItems: items });
+  }
+  const items = Object.values(inMemoryUserProgress[String(userId)] || {}).filter(
+    (p) => p.status === 'needs_revision' || (p.bookmarkLabels || []).includes('needs_revision')
+  );
+  return successResponse(res, 200, 'Revision list retrieved', { items, revisionItems: items });
 });
 
 const toggleBookmark = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Bookmark updated', { bookmarked: true });
+  const { slug } = req.params;
+  const label = req.body?.label || 'bookmark';
+  const userId = req.user?._id || 'mock_user_1';
+  const problem = await findProblemBySlug(slug);
+  if (!problem) return errorResponse(res, 404, 'Problem not found');
+
+  const uidStr = String(userId);
+  const pidStr = String(problem._id);
+  if (!inMemoryUserProgress[uidStr]) inMemoryUserProgress[uidStr] = {};
+  const current = inMemoryUserProgress[uidStr][pidStr] || {};
+  const currentLabels = Array.isArray(current.bookmarkLabels) ? current.bookmarkLabels : [];
+  const exists = currentLabels.includes(label);
+  const nextLabels = exists ? currentLabels.filter((l) => l !== label) : [...currentLabels, label];
+  inMemoryUserProgress[uidStr][pidStr] = {
+    ...current,
+    bookmarkLabels: nextLabels,
+    problemId: { _id: problem._id, title: problem.title, slug: problem.slug, difficulty: problem.difficulty },
+  };
+
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(uidStr) && mongoose.Types.ObjectId.isValid(pidStr)) {
+    const topicObjId = problem.topicId?._id || problem.topicId;
+    if (mongoose.Types.ObjectId.isValid(String(topicObjId))) {
+      await DSAUserProgress.findOneAndUpdate(
+        { userId, problemId: problem._id },
+        { $set: { topicId: topicObjId, bookmarkLabels: nextLabels } },
+        { upsert: true }
+      ).catch(() => null);
+    }
+  }
+
+  return successResponse(res, 200, 'Bookmark updated', { bookmarked: !exists, bookmarkLabels: nextLabels });
 });
 
 const getBookmarks = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Bookmarks retrieved', { bookmarks: [] });
+  const userId = req.user?._id || 'mock_user_1';
+  if (isMongoConnected() && mongoose.Types.ObjectId.isValid(String(userId))) {
+    const bookmarks = await DSAUserProgress.find({ userId, bookmarkLabels: { $exists: true, $ne: [] } })
+      .populate({ path: 'problemId', select: 'title slug difficulty topicId', populate: { path: 'topicId', select: 'title slug' } })
+      .lean()
+      .catch(() => []);
+    return successResponse(res, 200, 'Bookmarks retrieved', { bookmarks });
+  }
+  const bookmarks = Object.values(inMemoryUserProgress[String(userId)] || {}).filter(
+    (p) => Array.isArray(p.bookmarkLabels) && p.bookmarkLabels.length > 0
+  );
+  return successResponse(res, 200, 'Bookmarks retrieved', { bookmarks });
 });
 
 const getAchievements = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Achievements retrieved', { achievements: [] });
+  const userId = req.user?._id;
+  if (!userId || !isMongoConnected() || !mongoose.Types.ObjectId.isValid(String(userId))) {
+    return successResponse(res, 200, 'Achievements retrieved', { achievements: [] });
+  }
+  const achievements = await DSAAchievement.find({ userId }).sort({ unlockedAt: -1 }).lean().catch(() => []);
+  return successResponse(res, 200, 'Achievements retrieved', { achievements });
 });
 
 const searchDSA = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Search completed', { problems: GENERATED_MOCK_PROBLEMS.slice(0, 10), topics: MOCK_TOPICS.slice(0, 5) });
+  const q = String(req.query.q || req.query.search || '').trim();
+  const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = escaped ? new RegExp(escaped, 'i') : null;
+
+  if (isMongoConnected()) {
+    const probFilter = { isPublished: true, ...(regex ? { $or: [{ title: regex }, { slug: regex }, { tags: regex }] } : {}) };
+    const topicFilter = { isPublished: true, ...(regex ? { $or: [{ title: regex }, { slug: regex }, { description: regex }] } : {}) };
+    const [dbProblems, dbTopics] = await Promise.all([
+      DSAProblem.find(probFilter).limit(20).lean().catch(() => []),
+      DSATopic.find(topicFilter).limit(10).lean().catch(() => []),
+    ]);
+    if (dbProblems.length > 0 || dbTopics.length > 0) {
+      return successResponse(res, 200, 'Search completed', { problems: dbProblems, topics: dbTopics });
+    }
+  }
+
+  const problems = regex
+    ? GENERATED_MOCK_PROBLEMS.filter((p) => regex.test(p.title) || regex.test(p.slug)).slice(0, 20)
+    : GENERATED_MOCK_PROBLEMS.slice(0, 10);
+  const topics = regex
+    ? MOCK_TOPICS.filter((t) => regex.test(t.title) || regex.test(t.slug)).slice(0, 10)
+    : MOCK_TOPICS.slice(0, 5);
+  return successResponse(res, 200, 'Search completed', { problems, topics });
+});
+
+const CODING_PATTERNS = [
+  { name: 'Two Pointers', slug: 'two-pointers', count: 28 },
+  { name: 'Sliding Window', slug: 'sliding-window', count: 22 },
+  { name: 'Binary Search', slug: 'binary-search', count: 34 },
+  { name: 'Fast & Slow Pointers', slug: 'fast-slow-pointers', count: 14 },
+  { name: 'DFS & BFS Graphs', slug: 'dfs-bfs', count: 45 },
+  { name: 'Dynamic Programming', slug: 'dynamic-programming', count: 52 },
+];
+
+const getPatterns = asyncHandler(async (req, res) => {
+  return successResponse(res, 200, 'Patterns retrieved', { patterns: CODING_PATTERNS });
 });
 
 const getPatternBySlug = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Pattern detail retrieved', { pattern: {} });
+  const { slug } = req.params;
+  const pattern = CODING_PATTERNS.find((p) => p.slug === slug) || { name: slug, slug, count: 0 };
+  const problems = GENERATED_MOCK_PROBLEMS.filter(
+    (p) => (p.patterns || []).includes(slug) || (p.tags || []).includes(slug)
+  ).slice(0, 15);
+  return successResponse(res, 200, 'Pattern detail retrieved', { pattern, problems });
 });
 
 const getGitHubStreak = asyncHandler(async (req, res) => {
@@ -1105,8 +1417,10 @@ module.exports = {
   submitCode,
   getDashboard,
   simulateActivity,
+  getEditorial,
   unlockEditorial,
   saveNotes,
+  updateProgress,
   getSubmissions,
   getProgress,
   getRevisionList,
@@ -1114,6 +1428,7 @@ module.exports = {
   getBookmarks,
   getAchievements,
   searchDSA,
+  getPatterns,
   getPatternBySlug,
   getGitHubStreak,
 };

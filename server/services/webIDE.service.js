@@ -5,10 +5,12 @@
 
 const fs = require('fs');
 const path = require('path');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
+const util = require('util');
+const execFilePromise = util.promisify(execFile);
 const logger = require('../utils/logger');
 
-const WORKSPACE_DIR = process.env.WORKSPACE_DIR || './workspaces';
+const WORKSPACE_DIR = path.resolve(process.env.WORKSPACE_DIR || './workspaces');
 
 const createError = (message, statusCode) => {
   const err = new Error(message);
@@ -16,12 +18,42 @@ const createError = (message, statusCode) => {
   return err;
 };
 
+const getUserRoot = (userId) => {
+  const uid = String(userId || '').trim();
+  if (!uid || !/^[a-zA-Z0-9_-]+$/.test(uid)) {
+    throw createError('Invalid user ID', 400);
+  }
+  return path.resolve(WORKSPACE_DIR, uid);
+};
+
+const resolveUserPath = (userId, relPath) => {
+  const userRoot = getUserRoot(userId);
+  const cleanRel = String(relPath || '').replace(/^[/\\]+/, '');
+  if (!cleanRel || cleanRel.split(/[/\\]/).includes('..')) {
+    throw createError('Access denied', 403);
+  }
+  const fullPath = path.resolve(userRoot, cleanRel);
+  if (fullPath !== userRoot && !fullPath.startsWith(userRoot + path.sep)) {
+    throw createError('Access denied', 403);
+  }
+  return fullPath;
+};
+
+const assertSafeProjectName = (projectName) => {
+  const clean = String(projectName || '').trim();
+  if (!clean || !/^[a-zA-Z0-9._-]+$/.test(clean) || clean === '.' || clean === '..') {
+    throw createError('Invalid project name', 400);
+  }
+  return clean;
+};
+
 /**
  * Create workspace for user
  */
 const createWorkspace = async (userId, projectName) => {
   try {
-    const workspacePath = path.join(WORKSPACE_DIR, userId, projectName);
+    const safeName = assertSafeProjectName(projectName);
+    const workspacePath = resolveUserPath(userId, safeName);
 
     if (!fs.existsSync(workspacePath)) {
       fs.mkdirSync(workspacePath, { recursive: true });
@@ -33,7 +65,7 @@ const createWorkspace = async (userId, projectName) => {
 
     // Create package.json template
     const packageJson = {
-      name: projectName,
+      name: safeName,
       version: '1.0.0',
       description: 'Web IDE Project',
       main: 'index.js',
@@ -51,20 +83,20 @@ const createWorkspace = async (userId, projectName) => {
     );
 
     // Create README
-    const readme = `# ${projectName}\n\nWeb IDE Project\n`;
+    const readme = `# ${safeName}\n\nWeb IDE Project\n`;
     fs.writeFileSync(path.join(workspacePath, 'README.md'), readme);
 
     logger.info(`Workspace created: ${workspacePath}`);
 
     return {
       workspacePath,
-      projectName,
-      userId,
+      projectName: safeName,
+      userId: String(userId),
       createdAt: new Date(),
     };
   } catch (error) {
     logger.error(`Workspace creation error: ${error.message}`);
-    throw createError('Failed to create workspace', 500);
+    throw error.statusCode ? error : createError('Failed to create workspace', 500);
   }
 };
 
@@ -73,13 +105,15 @@ const createWorkspace = async (userId, projectName) => {
  */
 const getWorkspaceStructure = async (userId, projectName) => {
   try {
-    const workspacePath = path.join(WORKSPACE_DIR, userId, projectName);
+    const safeName = assertSafeProjectName(projectName);
+    const userRoot = getUserRoot(userId);
+    const workspacePath = resolveUserPath(userId, safeName);
 
     if (!fs.existsSync(workspacePath)) {
       throw createError('Workspace not found', 404);
     }
 
-    const structure = buildFileTree(workspacePath);
+    const structure = buildFileTree(workspacePath, 5, 0, userRoot);
 
     return {
       path: workspacePath,
@@ -94,7 +128,7 @@ const getWorkspaceStructure = async (userId, projectName) => {
 /**
  * Build file tree recursively
  */
-const buildFileTree = (dir, maxDepth = 5, currentDepth = 0) => {
+const buildFileTree = (dir, maxDepth = 5, currentDepth = 0, userRoot = WORKSPACE_DIR) => {
   if (currentDepth >= maxDepth) return null;
 
   try {
@@ -106,14 +140,14 @@ const buildFileTree = (dir, maxDepth = 5, currentDepth = 0) => {
 
       const fullPath = path.join(dir, file);
       const stat = fs.statSync(fullPath);
-      const relativePath = path.relative(WORKSPACE_DIR, fullPath);
+      const relativePath = path.relative(userRoot, fullPath).replace(/\\/g, '/');
 
       if (stat.isDirectory()) {
         tree.push({
           name: file,
           type: 'directory',
           path: relativePath,
-          children: buildFileTree(fullPath, maxDepth, currentDepth + 1),
+          children: buildFileTree(fullPath, maxDepth, currentDepth + 1, userRoot),
         });
       } else {
         tree.push({
@@ -137,12 +171,7 @@ const buildFileTree = (dir, maxDepth = 5, currentDepth = 0) => {
  */
 const readFile = async (userId, filePath) => {
   try {
-    const fullPath = path.join(WORKSPACE_DIR, userId, filePath);
-
-    // Security check: prevent directory traversal
-    if (!fullPath.startsWith(path.join(WORKSPACE_DIR, userId))) {
-      throw createError('Access denied', 403);
-    }
+    const fullPath = resolveUserPath(userId, filePath);
 
     if (!fs.existsSync(fullPath)) {
       throw createError('File not found', 404);
@@ -174,12 +203,7 @@ const readFile = async (userId, filePath) => {
  */
 const writeFile = async (userId, filePath, content) => {
   try {
-    const fullPath = path.join(WORKSPACE_DIR, userId, filePath);
-
-    // Security check
-    if (!fullPath.startsWith(path.join(WORKSPACE_DIR, userId))) {
-      throw createError('Access denied', 403);
-    }
+    const fullPath = resolveUserPath(userId, filePath);
 
     // Create directory if needed
     const dir = path.dirname(fullPath);
@@ -198,7 +222,7 @@ const writeFile = async (userId, filePath, content) => {
     };
   } catch (error) {
     logger.error(`Write file error: ${error.message}`);
-    throw createError('Failed to write file', 500);
+    throw error.statusCode ? error : createError('Failed to write file', 500);
   }
 };
 
@@ -207,11 +231,7 @@ const writeFile = async (userId, filePath, content) => {
  */
 const deleteFileOrDir = async (userId, filePath) => {
   try {
-    const fullPath = path.join(WORKSPACE_DIR, userId, filePath);
-
-    if (!fullPath.startsWith(path.join(WORKSPACE_DIR, userId))) {
-      throw createError('Access denied', 403);
-    }
+    const fullPath = resolveUserPath(userId, filePath);
 
     if (!fs.existsSync(fullPath)) {
       throw createError('Path not found', 404);
@@ -241,11 +261,7 @@ const deleteFileOrDir = async (userId, filePath) => {
  */
 const createFile = async (userId, filePath, content = '') => {
   try {
-    const fullPath = path.join(WORKSPACE_DIR, userId, filePath);
-
-    if (!fullPath.startsWith(path.join(WORKSPACE_DIR, userId))) {
-      throw createError('Access denied', 403);
-    }
+    const fullPath = resolveUserPath(userId, filePath);
 
     if (fs.existsSync(fullPath)) {
       throw createError('File already exists', 409);
@@ -276,11 +292,7 @@ const createFile = async (userId, filePath, content = '') => {
  */
 const createDirectory = async (userId, dirPath) => {
   try {
-    const fullPath = path.join(WORKSPACE_DIR, userId, dirPath);
-
-    if (!fullPath.startsWith(path.join(WORKSPACE_DIR, userId))) {
-      throw createError('Access denied', 403);
-    }
+    const fullPath = resolveUserPath(userId, dirPath);
 
     if (fs.existsSync(fullPath)) {
       throw createError('Directory already exists', 409);
@@ -305,7 +317,12 @@ const createDirectory = async (userId, dirPath) => {
  */
 const searchFiles = async (userId, projectName, query, searchContent = false) => {
   try {
-    const workspacePath = path.join(WORKSPACE_DIR, userId, projectName);
+    const safeName = assertSafeProjectName(projectName);
+    const workspacePath = resolveUserPath(userId, safeName);
+    if (!fs.existsSync(workspacePath)) {
+      throw createError('Workspace not found', 404);
+    }
+    const cleanQuery = String(query || '').toLowerCase();
     const results = [];
 
     const searchDir = (dir, depth = 0) => {
@@ -315,14 +332,14 @@ const searchFiles = async (userId, projectName, query, searchContent = false) =>
       files.forEach((file) => {
         if (file.startsWith('.')) return;
 
-        const fullPath = path.join(dir, fullPath);
-        const relativePath = path.relative(workspacePath, fullPath);
+        const fullPath = path.join(dir, file);
+        const relativePath = path.relative(workspacePath, fullPath).replace(/\\/g, '/');
 
         try {
           const stat = fs.statSync(fullPath);
 
           // Search by filename
-          if (file.toLowerCase().includes(query.toLowerCase())) {
+          if (file.toLowerCase().includes(cleanQuery)) {
             results.push({
               type: stat.isDirectory() ? 'directory' : 'file',
               path: relativePath,
@@ -333,7 +350,7 @@ const searchFiles = async (userId, projectName, query, searchContent = false) =>
           // Search by content
           if (searchContent && stat.isFile() && isTextFile(file)) {
             const content = fs.readFileSync(fullPath, 'utf-8');
-            if (content.toLowerCase().includes(query.toLowerCase())) {
+            if (content.toLowerCase().includes(cleanQuery)) {
               results.push({
                 type: 'content',
                 path: relativePath,
@@ -360,7 +377,7 @@ const searchFiles = async (userId, projectName, query, searchContent = false) =>
     };
   } catch (error) {
     logger.error(`Search error: ${error.message}`);
-    throw createError('Search failed', 500);
+    throw error.statusCode ? error : createError('Search failed', 500);
   }
 };
 
@@ -416,20 +433,23 @@ const isTextFile = (filename) => {
  */
 const exportWorkspace = async (userId, projectName) => {
   try {
-    const workspacePath = path.join(WORKSPACE_DIR, userId, projectName);
-    const zipPath = path.join(WORKSPACE_DIR, userId, `${projectName}.zip`);
-
-    // In production, use archiver library
-    logger.info(`Export initiated for ${projectName}`);
+    const safeName = assertSafeProjectName(projectName);
+    const workspacePath = resolveUserPath(userId, safeName);
+    if (!fs.existsSync(workspacePath)) {
+      throw createError('Workspace not found', 404);
+    }
+    const zipPath = resolveUserPath(userId, `${safeName}.tar.gz`);
+    await execFilePromise('tar', ['-czf', zipPath, '-C', workspacePath, '.']);
+    logger.info(`Export created for ${safeName}`);
 
     return {
-      projectName,
+      projectName: safeName,
       zipPath,
       status: 'ready',
     };
   } catch (error) {
     logger.error(`Export error: ${error.message}`);
-    throw createError('Export failed', 500);
+    throw error.statusCode ? error : createError('Export failed', 500);
   }
 };
 

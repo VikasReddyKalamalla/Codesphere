@@ -28,7 +28,7 @@ const revokeCertificate = asyncHandler(async (req, res) => {
   const result = await certificateService.revokeCertificate(
     req.user._id,
     req.params.id,
-    req.body.revokeReason
+    req.body?.revokeReason
   );
   successResponse(res, 200, result.message, { certificate: result.certificate });
 });

@@ -92,13 +92,16 @@ const createPath = async (body, userId) => {
   return LearningPath.create({ ...body, createdBy: userId });
 };
 
+const Lesson       = require('../models/Lesson');
+const Progress     = require('../models/Progress');
+
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
-const updatePath = async (id, body, userId) => {
+const updatePath = async (id, body, userId, userRole) => {
   const path = await LearningPath.findById(id);
   if (!path) throw createError('Learning path not found', 404);
 
   // Only creator or admin can update
-  if (path.createdBy.toString() !== userId.toString()) {
+  if (userRole !== 'admin' && path.createdBy?.toString() !== userId?.toString()) {
     throw createError('You are not authorized to update this learning path', 403);
   }
 
@@ -114,12 +117,18 @@ const deletePath = async (id, userId, userRole) => {
   if (!path) throw createError('Learning path not found', 404);
 
   // Admin can delete anything; creator can delete their own
-  if (userRole !== 'admin' && path.createdBy.toString() !== userId.toString()) {
+  if (userRole !== 'admin' && path.createdBy?.toString() !== userId?.toString()) {
     throw createError('You are not authorized to delete this learning path', 403);
   }
 
-  // Also remove all associated modules
-  await Module.deleteMany({ learningPathId: id });
+  // Cascade delete modules, lessons, and user progress
+  const modules = await Module.find({ learningPathId: id }).select('_id').lean();
+  const moduleIds = modules.map((m) => m._id);
+  await Promise.all([
+    moduleIds.length > 0 ? Lesson.deleteMany({ moduleId: { $in: moduleIds } }) : Promise.resolve(),
+    Module.deleteMany({ learningPathId: id }),
+    Progress.deleteMany({ learningPathId: id }),
+  ]);
   await path.deleteOne();
 };
 

@@ -41,18 +41,31 @@ const getUserBookmarks = async (userId, { page = 1, limit = 12 }) => {
   const total = await EventBookmark.countDocuments({ userId });
   const { skip, ...meta } = getPagination(page, limit, total);
 
-  const bookmarks = await EventBookmark.find({ userId })
-    .populate({
-      path:   'eventId',
-      select: 'title description thumbnail startDate endDate status organizer category eventType mode city country registeredParticipants maxParticipants',
-      populate: [
-        { path: 'organizer', select: 'fullName avatar' },
-        { path: 'category', select: 'name icon color' },
-      ],
-    })
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(meta.limit);
+  let bookmarks;
+  try {
+    bookmarks = await EventBookmark.find({ userId })
+      .populate({
+        path:   'eventId',
+        select: 'title description thumbnail startDate endDate status organizer category eventType mode city country registeredParticipants maxParticipants',
+        populate: [
+          { path: 'organizer', select: 'fullName avatar' },
+          { path: 'category', select: 'name icon color' },
+        ],
+      })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(meta.limit);
+  } catch {
+    bookmarks = await EventBookmark.find({ userId })
+      .populate({
+        path:   'eventId',
+        select: 'title description thumbnail startDate endDate status organizer category eventType mode city country registeredParticipants maxParticipants',
+        populate: [{ path: 'organizer', select: 'fullName avatar' }],
+      })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(meta.limit);
+  }
 
   const events = bookmarks
     .filter((b) => b.eventId)

@@ -1,5 +1,11 @@
-const SandboxProject  = require('../models/SandboxProject');
-const User            = require('../models/User');
+const SandboxProject      = require('../models/SandboxProject');
+const SandboxStep         = require('../models/SandboxStep');
+const SandboxTemplate     = require('../models/SandboxTemplate');
+const SandboxSubmission   = require('../models/SandboxSubmission');
+const SandboxBookmark     = require('../models/SandboxBookmark');
+const SandboxProgress     = require('../models/SandboxProgress');
+const UserSandboxWorkspace = require('../models/UserSandboxWorkspace');
+const User                = require('../models/User');
 const { getPagination } = require('../utils/pagination');
 
 const createError = (message, statusCode) => {
@@ -220,13 +226,14 @@ const getAllProjects = async (query) => {
   }
 
   if (search) {
+    const escapedSearch = String(search).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     andConditions.push({
       $or: [
-        { title: { $regex: search, $options: 'i' } },
-        { description: { $regex: search, $options: 'i' } },
-        { pitch: { $regex: search, $options: 'i' } },
-        { category: { $regex: search, $options: 'i' } },
-        { technologyStack: { $regex: search, $options: 'i' } },
+        { title: { $regex: escapedSearch, $options: 'i' } },
+        { description: { $regex: escapedSearch, $options: 'i' } },
+        { pitch: { $regex: escapedSearch, $options: 'i' } },
+        { category: { $regex: escapedSearch, $options: 'i' } },
+        { technologyStack: { $regex: escapedSearch, $options: 'i' } },
       ]
     });
   }
@@ -295,7 +302,7 @@ const createProject = async (body, userId) => {
 
   const existing = await SandboxProject.findOne({ title: title.trim() });
   if (existing) {
-    throw createError('A project with this title already exists', 400);
+    throw createError('A project with this title already exists', 409);
   }
 
   if (!body.category || typeof body.category !== 'string') {
@@ -304,12 +311,13 @@ const createProject = async (body, userId) => {
     body.category = body.category.trim();
   }
 
-  if (body.isPublished || body.isPublished === 'true') {
-    body.isPublished = true;
-    body.status = 'published';
+  const wantsDraft = body.isPublished === false || body.isPublished === 'false' || body.status === 'draft';
+  if (wantsDraft) {
+    body.isPublished = false;
+    body.status = 'draft';
   } else {
-    body.status = body.status || 'published';
     body.isPublished = true;
+    body.status = body.status || 'published';
   }
 
   return SandboxProject.create({ ...body, instructor: userId });
@@ -353,6 +361,15 @@ const deleteProject = async (id, userId, userRole) => {
   if (project.instructor.toString() !== userId.toString() && userRole !== 'admin') {
     throw createError('You are not authorized to delete this project', 403);
   }
+
+  await Promise.all([
+    SandboxStep.deleteMany({ projectId: id }),
+    SandboxTemplate.deleteMany({ projectId: id }),
+    SandboxSubmission.deleteMany({ projectId: id }),
+    SandboxBookmark.deleteMany({ projectId: id }),
+    SandboxProgress.deleteMany({ projectId: id }),
+    UserSandboxWorkspace.deleteMany({ projectId: String(id) }),
+  ]);
 
   await project.deleteOne();
 };

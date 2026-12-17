@@ -32,11 +32,17 @@ const razorpay = (Razorpay && process.env.RAZORPAY_KEY_ID && process.env.RAZORPA
   : null;
 
 // ─── STRIPE CHECKOUT SESSION ──────────────────────────────────────────────────
-const createStripeCheckoutSession = async (userId, { planName, billingCycle = 'monthly', successUrl, cancelUrl }) => {
+const createStripeCheckoutSession = async (userId, { planName, billingCycle = 'monthly', couponCode = '', successUrl, cancelUrl }) => {
   const plan = await SubscriptionPlan.findOne({ name: planName });
   if (!plan) throw createError('Subscription plan not found', 404);
 
-  const amount = billingCycle === 'yearly' ? plan.yearlyPrice : (billingCycle === 'quarterly' ? plan.quarterlyPrice : plan.monthlyPrice);
+  let amount = billingCycle === 'yearly' ? plan.yearlyPrice : (billingCycle === 'quarterly' ? plan.quarterlyPrice : plan.monthlyPrice);
+  if (couponCode && amount > 0) {
+    const couponService = require('./coupon.service');
+    const user = await User.findById(userId).select('role').lean();
+    const validation = await couponService.validateCoupon(couponCode, amount, planName, user?.role === 'student');
+    amount = validation.finalAmount;
+  }
   if (!amount || amount <= 0) throw createError('Free plans do not require a payment session', 400);
 
   const origin = process.env.CLIENT_URL || 'http://localhost:5173';
@@ -54,7 +60,7 @@ const createStripeCheckoutSession = async (userId, { planName, billingCycle = 'm
               name: `CodeSphere ${plan.displayName} (${billingCycle})`,
               description: plan.description,
             },
-            unit_amount: amount * 100, // Amount in cents/paise
+            unit_amount: Math.round(amount * 100), // Amount in cents/paise
           },
           quantity: 1,
         },
@@ -63,7 +69,7 @@ const createStripeCheckoutSession = async (userId, { planName, billingCycle = 'm
       success_url: successUrl || defaultSuccessUrl,
       cancel_url:  cancelUrl  || defaultCancelUrl,
       client_reference_id: userId.toString(),
-      metadata: { userId: userId.toString(), planName, billingCycle },
+      metadata: { userId: userId.toString(), planName, billingCycle, couponCode },
     });
 
     return { sessionId: session.id, checkoutUrl: session.url, provider: 'stripe' };
@@ -80,21 +86,27 @@ const createStripeCheckoutSession = async (userId, { planName, billingCycle = 'm
 };
 
 // ─── RAZORPAY ORDER CREATION ──────────────────────────────────────────────────
-const createRazorpayOrder = async (userId, { planName, billingCycle = 'monthly' }) => {
+const createRazorpayOrder = async (userId, { planName, billingCycle = 'monthly', couponCode = '' }) => {
   const plan = await SubscriptionPlan.findOne({ name: planName });
   if (!plan) throw createError('Subscription plan not found', 404);
 
-  const amount = billingCycle === 'yearly' ? plan.yearlyPrice : (billingCycle === 'quarterly' ? plan.quarterlyPrice : plan.monthlyPrice);
+  let amount = billingCycle === 'yearly' ? plan.yearlyPrice : (billingCycle === 'quarterly' ? plan.quarterlyPrice : plan.monthlyPrice);
+  if (couponCode && amount > 0) {
+    const couponService = require('./coupon.service');
+    const user = await User.findById(userId).select('role').lean();
+    const validation = await couponService.validateCoupon(couponCode, amount, planName, user?.role === 'student');
+    amount = validation.finalAmount;
+  }
   if (!amount || amount <= 0) throw createError('Free plans do not require a payment order', 400);
 
   const receipt = `rcpt_${userId.toString().slice(-6)}_${Date.now().toString().slice(-6)}`;
 
   if (razorpay) {
     const order = await razorpay.orders.create({
-      amount: amount * 100,
+      amount: Math.round(amount * 100),
       currency: plan.currency || 'INR',
       receipt,
-      notes: { userId: userId.toString(), planName, billingCycle },
+      notes: { userId: userId.toString(), planName, billingCycle, couponCode },
     });
 
     return {
@@ -109,7 +121,7 @@ const createRazorpayOrder = async (userId, { planName, billingCycle = 'monthly' 
     const mockOrderId = `order_${Date.now()}_${Math.random().toString(36).substring(7)}`;
     return {
       orderId: mockOrderId,
-      amount: amount * 100,
+      amount: Math.round(amount * 100),
       currency: plan.currency || 'INR',
       key: process.env.RAZORPAY_KEY_ID || 'rzp_test_mock_key',
       provider: 'razorpay_mock',
@@ -119,7 +131,7 @@ const createRazorpayOrder = async (userId, { planName, billingCycle = 'monthly' 
 };
 
 // ─── VERIFY RAZORPAY PAYMENT SIGNATURE ─────────────────────────────────────────
-const verifyRazorpaySignature = async (userId, { orderId, paymentId, signature, planName, billingCycle }) => {
+const verifyRazorpaySignature = async (userId, { orderId, paymentId, signature, planName, billingCycle, couponCode = '' }) => {
   if (!orderId || !paymentId) throw createError('Order ID and Payment ID are required', 400);
 
   if (razorpay && process.env.RAZORPAY_KEY_SECRET) {
@@ -137,7 +149,7 @@ const verifyRazorpaySignature = async (userId, { orderId, paymentId, signature, 
   // Activate subscription upon verified payment
   if (planName) {
     const subscriptionService = require('./subscription.service');
-    await subscriptionService.createSubscription(userId, { planName, billingCycle, paymentMethod: 'razorpay' });
+    await subscriptionService.createSubscription(userId, { planName, billingCycle, paymentMethod: 'razorpay', couponCode });
   }
 
   return { verified: true, orderId, paymentId };
@@ -161,9 +173,9 @@ const handleWebhookEvent = async (req) => {
     switch (event.type) {
       case 'checkout.session.completed': {
         const session = event.data.object;
-        const { userId, planName, billingCycle } = session.metadata || {};
+        const { userId, planName, billingCycle, couponCode } = session.metadata || {};
         if (userId && planName) {
-          await subscriptionService.createSubscription(userId, { planName, billingCycle, paymentMethod: 'stripe' });
+          await subscriptionService.createSubscription(userId, { planName, billingCycle, paymentMethod: 'stripe', couponCode });
         }
         break;
       }

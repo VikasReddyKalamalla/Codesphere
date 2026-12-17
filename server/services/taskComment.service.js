@@ -71,7 +71,11 @@ const editComment = async (commentId, body, userId) => {
     throw createError('You can only edit your own comments', 403);
   }
 
-  comment.content  = body.content;
+  if (!body || !String(body.content || '').trim()) {
+    throw createError('Comment content is required', 400);
+  }
+
+  comment.content  = String(body.content).trim();
   comment.isEdited = true;
   await comment.save();
 
@@ -95,10 +99,16 @@ const deleteComment = async (commentId, userId, userRole) => {
     throw createError('You are not authorized to delete this comment', 403);
   }
 
+  const replies = await TaskComment.find({ parentComment: commentId }).select('_id').lean();
+  const deleteCount = 1 + replies.length;
+
+  if (replies.length > 0) {
+    await TaskComment.deleteMany({ parentComment: commentId });
+  }
   await comment.deleteOne();
 
-  // Decrement task comment count
-  if (task) await Task.findByIdAndUpdate(comment.taskId, { $inc: { commentCount: -1 } });
+  // Decrement task comment count accurately for parent + deleted replies
+  if (task) await Task.findByIdAndUpdate(comment.taskId, { $inc: { commentCount: -deleteCount } });
 };
 
 // ─── GET REPLIES ──────────────────────────────────────────────────────────────

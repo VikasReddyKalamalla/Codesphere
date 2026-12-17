@@ -1,25 +1,41 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { 
   Shield, Lock, Key, Smartphone, AlertOctagon, CheckCircle2, QrCode, X, Sparkles, Check, Download, Trash2, Globe, Monitor, Laptop
 } from 'lucide-react';
-import { selectSecuritySettings, saveSettingsSectionThunk } from '../redux';
+import {
+  selectSecuritySettings,
+  selectDevicesList,
+  saveSettingsSectionThunk,
+  fetchDevicesThunk,
+  revokeDeviceThunk,
+} from '../redux';
+import apiClient from '@services/apiClient.js';
 import toast from 'react-hot-toast';
 
 export const SecuritySection = () => {
   const dispatch = useDispatch();
   const security = useSelector(selectSecuritySettings);
-  const [twoFactor, setTwoFactor] = useState(security.twoFactorEnabled);
+  const devices = useSelector(selectDevicesList);
+  const [twoFactor, setTwoFactor] = useState(Boolean(security.twoFactorEnabled));
   const [show2FAModal, setShow2FAModal] = useState(false);
   const [showRecoveryModal, setShowRecoveryModal] = useState(false);
   const [totpCode, setTotpCode] = useState('');
+  const [qrOtpUrl, setQrOtpUrl] = useState('');
+  const [totpSecret, setTotpSecret] = useState('');
   const [verifying, setVerifying] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [updatingPassword, setUpdatingPassword] = useState(false);
 
-  const [activeSessions, setActiveSessions] = useState([
-    { id: 'sess_1', device: 'Chrome / macOS (Current)', ip: '127.0.0.1 (Localhost)', location: 'Mumbai, IN', lastActive: 'Active now', current: true },
-    { id: 'sess_2', device: 'Safari / iOS 17 (Mobile)', ip: '103.45.12.89', location: 'Bengaluru, IN', lastActive: '2 hours ago', current: false },
-    { id: 'sess_3', device: 'VS Code Extension / Windows 11', ip: '49.207.19.4', location: 'Hyderabad, IN', lastActive: '1 day ago', current: false },
-  ]);
+  useEffect(() => {
+    setTwoFactor(Boolean(security.twoFactorEnabled));
+  }, [security.twoFactorEnabled]);
+
+  useEffect(() => {
+    dispatch(fetchDevicesThunk());
+  }, [dispatch]);
 
   const recoveryCodes = [
     'CS-REC-8910-4491',
@@ -30,34 +46,79 @@ export const SecuritySection = () => {
     'CS-REC-9012-3311'
   ];
 
-  const handleToggle2FA = () => {
-    if (twoFactor) {
-      setTwoFactor(false);
-      dispatch(saveSettingsSectionThunk('security', { twoFactorEnabled: false }));
-      toast.success('2FA Disabled');
-    } else {
-      setShow2FAModal(true);
+  const handleChangePassword = async () => {
+    if (!currentPassword || !newPassword) {
+      return toast.error('Current password and new password are required');
+    }
+    if (newPassword.length < 6) {
+      return toast.error('New password must be at least 6 characters');
+    }
+    if (newPassword !== confirmPassword) {
+      return toast.error('New passwords do not match');
+    }
+    setUpdatingPassword(true);
+    try {
+      const res = await apiClient.put('/auth/change-password', { currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      toast.success(res.data?.message || 'Password updated successfully!');
+    } catch (err) {
+      toast.error(err.message || 'Failed to update password');
+    } finally {
+      setUpdatingPassword(false);
     }
   };
 
-  const handleVerify2FA = (e) => {
+  const handleToggle2FA = async () => {
+    if (twoFactor) {
+      try {
+        await dispatch(saveSettingsSectionThunk('security', { twoFactorEnabled: false }));
+        setTwoFactor(false);
+        toast.success('2FA Disabled');
+      } catch (err) {
+        toast.error(err.message || 'Failed to disable 2FA');
+      }
+    } else {
+      try {
+        const res = await apiClient.post('/auth/2fa/setup');
+        const payload = res.data?.data || {};
+        setQrOtpUrl(payload.otpauthUrl || '');
+        setTotpSecret(payload.secret || '');
+        setTotpCode('');
+        setShow2FAModal(true);
+      } catch (err) {
+        toast.error(err.message || 'Failed to initialize 2FA setup');
+      }
+    }
+  };
+
+  const handleVerify2FA = async (e) => {
     e.preventDefault();
     if (totpCode.length < 6) return toast.error('Please enter a 6-digit verification code');
 
     setVerifying(true);
-    setTimeout(() => {
-      setVerifying(false);
+    try {
+      await apiClient.post('/auth/2fa/verify', { token: totpCode });
+      await dispatch(saveSettingsSectionThunk('security', { twoFactorEnabled: true }));
       setTwoFactor(true);
       setShow2FAModal(false);
       setShowRecoveryModal(true);
-      dispatch(saveSettingsSectionThunk('security', { twoFactorEnabled: true }));
       toast.success('Two-Factor Authentication (2FA) successfully activated!');
-    }, 1000);
+    } catch (err) {
+      toast.error(err.message || 'Invalid 2FA verification code');
+    } finally {
+      setVerifying(false);
+    }
   };
 
-  const handleRevokeSession = (id, device) => {
-    setActiveSessions(prev => prev.filter(s => s.id !== id));
-    toast.success(`Revoked login session for: ${device}`);
+  const handleRevokeSession = async (id, device) => {
+    try {
+      await dispatch(revokeDeviceThunk(id));
+      toast.success(`Revoked login session for: ${device}`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to revoke session');
+    }
   };
 
   const handleDownloadRecoveryCodes = () => {
@@ -103,24 +164,31 @@ export const SecuritySection = () => {
           <input
             type="password"
             placeholder="Current Password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
             className="px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#04AA6D] font-mono"
           />
           <input
             type="password"
             placeholder="New Password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
             className="px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#04AA6D] font-mono"
           />
           <input
             type="password"
             placeholder="Confirm New Password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
             className="px-3.5 py-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white focus:outline-none focus:border-[#04AA6D] font-mono"
           />
         </div>
         <button
-          onClick={() => toast.success('Password updated successfully!')}
-          className="w-fit px-5 py-2 rounded-xl bg-[#04AA6D] hover:bg-[#03935e] text-white text-xs font-bold font-mono shadow-md cursor-pointer"
+          onClick={handleChangePassword}
+          disabled={updatingPassword}
+          className="w-fit px-5 py-2 rounded-xl bg-[#04AA6D] hover:bg-[#03935e] text-white text-xs font-bold font-mono shadow-md cursor-pointer disabled:opacity-50"
         >
-          Update Password
+          {updatingPassword ? 'Updating...' : 'Update Password'}
         </button>
       </div>
 
@@ -150,35 +218,35 @@ export const SecuritySection = () => {
             <p className="text-xs text-slate-500 dark:text-slate-400">Devices currently authenticated to your CodeSphere account</p>
           </div>
           <span className="text-xs font-mono font-extrabold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-1 rounded-xl">
-            {activeSessions.length} Devices Connected
+            {devices.length} Devices Connected
           </span>
         </div>
 
         <div className="flex flex-col gap-2.5 mt-2">
-          {activeSessions.map((sess) => (
-            <div key={sess.id} className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex items-center justify-between">
+          {devices.map((sess) => (
+            <div key={sess._id} className="p-3.5 rounded-2xl bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/60 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <div className="p-2 rounded-xl bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300">
                   <Laptop className="w-4 h-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">{sess.device}</span>
-                    {sess.current && (
+                    <span className="text-xs font-bold text-slate-900 dark:text-white">{sess.deviceName}</span>
+                    {sess.isCurrent && (
                       <span className="px-2 py-0.2 rounded text-[9px] font-mono font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                         Current Session
                       </span>
                     )}
                   </div>
                   <div className="text-[10px] font-mono text-slate-400 mt-0.5">
-                    IP: {sess.ip} • {sess.location} • Last active: {sess.lastActive}
+                    IP: {sess.ipAddress} • {sess.location} • Last active: {sess.lastActiveAt ? new Date(sess.lastActiveAt).toLocaleString() : 'Active'}
                   </div>
                 </div>
               </div>
 
-              {!sess.current && (
+              {!sess.isCurrent && (
                 <button
-                  onClick={() => handleRevokeSession(sess.id, sess.device)}
+                  onClick={() => handleRevokeSession(sess._id, sess.deviceName)}
                   className="p-2 rounded-xl text-rose-500 hover:bg-rose-500/10 transition-colors cursor-pointer"
                   title="Revoke Session"
                 >
@@ -206,11 +274,16 @@ export const SecuritySection = () => {
             <div className="flex flex-col items-center gap-3 py-2 text-center">
               <div className="w-40 h-40 rounded-2xl bg-white p-2 border-2 border-emerald-500/40 flex items-center justify-center shadow-lg">
                 <img
-                  src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=otpauth://totp/CodeSphere:user@codesphere.dev?secret=JBSWY3DPEHPK3PXP"
+                  src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(qrOtpUrl)}`}
                   alt="2FA QR Code"
                   className="w-full h-full object-contain"
                 />
               </div>
+              {totpSecret && (
+                <p className="text-[10px] font-mono text-slate-400 break-all">
+                  Manual Key: <span className="text-emerald-400">{totpSecret}</span>
+                </p>
+              )}
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Scan this QR code using Google Authenticator or Authy, then enter the 6-digit verification code below.
               </p>

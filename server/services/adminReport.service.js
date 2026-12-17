@@ -77,8 +77,20 @@ const getReportById = async (reportId) => {
  * Create a new report (User or Admin).
  */
 const createReport = async (data, reporterId) => {
+  const mongoose = require('mongoose');
+  const modelMap = { post: 'Post', comment: 'Comment', community: 'Community' };
+  const targetType = data.targetType || 'post';
+  const targetModel = data.targetModel || modelMap[targetType] || 'Post';
+  const targetId =
+    data.targetId && mongoose.Types.ObjectId.isValid(data.targetId)
+      ? data.targetId
+      : new mongoose.Types.ObjectId();
+
   const report = await Report.create({
     ...data,
+    targetType,
+    targetModel,
+    targetId,
     reportedBy: reporterId,
   });
 

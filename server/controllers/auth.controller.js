@@ -34,8 +34,11 @@ const googleAuth = asyncHandler(async (req, res) => {
 
 // POST /api/auth/logout  (protected)
 const logout = asyncHandler(async (req, res) => {
-  // Stateless JWT — client must discard the token.
-  // Token blacklisting / refresh-token invalidation will be added in a later phase.
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.split(' ')[1] : null;
+  if (token) {
+    await authService.revokeToken(token);
+  }
   return successResponse(res, 200, 'Logged out successfully');
 });
 
@@ -63,6 +66,40 @@ const resetPassword = asyncHandler(async (req, res) => {
   return successResponse(res, 200, 'Password reset successful', data);
 });
 
+// PUT /api/auth/change-password (protected)
+const changePassword = asyncHandler(async (req, res) => {
+  const data = await authService.changePassword(
+    req.user._id,
+    req.body.currentPassword,
+    req.body.newPassword
+  );
+  return successResponse(res, 200, data.message, data);
+});
+
+// POST /api/auth/verify-email (protected)
+const verifyEmail = asyncHandler(async (req, res) => {
+  const data = await authService.verifyEmailCode(req.user._id, req.body.code);
+  return successResponse(res, 200, data.message, data);
+});
+
+// POST /api/auth/resend-verification (protected)
+const resendVerification = asyncHandler(async (req, res) => {
+  const data = await authService.resendVerification(req.user._id);
+  return successResponse(res, 200, data.message, data);
+});
+
+// POST /api/auth/deactivate (protected)
+const deactivateAccount = asyncHandler(async (req, res) => {
+  const data = await authService.deactivateAccount(req.user._id);
+  return successResponse(res, 200, data.message, data);
+});
+
+// DELETE /api/auth/account (protected)
+const deleteAccount = asyncHandler(async (req, res) => {
+  const data = await authService.deleteAccount(req.user._id);
+  return successResponse(res, 200, data.message, data);
+});
+
 module.exports = {
   register,
   login,
@@ -74,5 +111,10 @@ module.exports = {
   verify2FA,
   forgotPassword,
   resetPassword,
+  changePassword,
+  verifyEmail,
+  resendVerification,
+  deactivateAccount,
+  deleteAccount,
 };
 

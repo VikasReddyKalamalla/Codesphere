@@ -22,6 +22,9 @@ const friendRequestSchema = new mongoose.Schema(
 );
 
 // Prevent duplicate pending requests between same users
-friendRequestSchema.index({ sender: 1, receiver: 1 }, { unique: true });
+friendRequestSchema.index(
+  { sender: 1, receiver: 1 },
+  { unique: true, partialFilterExpression: { status: 'pending' } }
+);
 
 module.exports = mongoose.model('FriendRequest', friendRequestSchema);

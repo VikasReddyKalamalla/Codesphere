@@ -23,6 +23,7 @@ router.post('/razorpay/verify',           protect, verifyRazorpayPayment);
 
 // ─── Invoices & Billing Records ───────────────────────────────────────────────
 router.get('/invoices/:invoiceId/download', protect, downloadInvoicePDF);
+router.get('/history',                      protect, getMyPayments);
 router.get('/',                            protect, getMyPayments);
 router.get('/:id',                         protect, getPaymentById);
 

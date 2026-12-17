@@ -13,15 +13,12 @@ export const Courses = () => {
   const fetchCourses = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/instructor/courses');
-      const list = Array.isArray(res.data?.data) ? res.data.data : (res.data?.courses || []);
+      const res = await apiClient.get('/instructor-courses');
+      const payload = res.data?.data;
+      const list = Array.isArray(payload) ? payload : (payload?.courses || res.data?.courses || []);
       setCourses(list);
-    } catch {
-      // Fallback sample list if backend data is empty
-      setCourses([
-        { id: '1', title: 'Python System Compilers Masterclass', category: 'Programming', students: 142, status: 'Approved' },
-        { id: '2', title: 'React 19 Server Components Deep Dive', category: 'Frontend', students: 98, status: 'Approved' }
-      ]);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load instructor courses');
     } finally {
       setLoading(false);
     }

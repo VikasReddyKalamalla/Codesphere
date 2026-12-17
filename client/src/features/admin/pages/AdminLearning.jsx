@@ -192,7 +192,9 @@ export default function AdminLearning() {
     setLoading(true);
     try {
       const res = await apiClient.get(`/admin/content/learning-paths/${path._id}/structure`);
-      setModules(res.data.data.modules);
+      const nextModules = res.data?.data?.modules || [];
+      setModules(nextModules);
+      setActiveModule((prev) => (prev ? nextModules.find((m) => m._id === prev._id) || null : null));
       setViewMode('builder');
     } catch (err) {
       toast.error(err.message || 'Error loading course structure');
@@ -209,11 +211,11 @@ export default function AdminLearning() {
     try {
       if (activeModule && activeModule._id) {
         // Edit module
-        await apiClient.put(`/api/modules/${activeModule._id}`, moduleForm);
+        await apiClient.put(`/modules/${activeModule._id}`, moduleForm);
         toast.success('Module updated', { id: loader });
       } else {
         // Create module
-        await apiClient.post('/api/modules', {
+        await apiClient.post('/modules', {
           learningPathId: selectedPath._id,
           title: moduleForm.title,
           description: moduleForm.description,
@@ -233,7 +235,7 @@ export default function AdminLearning() {
     if (!confirm('Are you sure you want to delete this module along with all its lessons?')) return;
     const loader = toast.loading('Deleting module...');
     try {
-      await apiClient.delete(`/api/modules/${modId}`);
+      await apiClient.delete(`/modules/${modId}`);
       toast.success('Module deleted', { id: loader });
       handleOpenBuilder(selectedPath);
     } catch (err) {
@@ -249,11 +251,11 @@ export default function AdminLearning() {
     try {
       if (editingLesson) {
         // Edit lesson
-        await apiClient.put(`/api/lessons/${editingLesson._id}`, lessonForm);
+        await apiClient.put(`/lessons/${editingLesson._id}`, lessonForm);
         toast.success('Lesson updated', { id: loader });
       } else {
         // Create lesson
-        await apiClient.post('/api/lessons', {
+        await apiClient.post('/lessons', {
           moduleId: activeModule._id,
           title: lessonForm.title,
           type: lessonForm.type,
@@ -277,7 +279,7 @@ export default function AdminLearning() {
     if (!confirm('Delete this lesson?')) return;
     const loader = toast.loading('Deleting lesson...');
     try {
-      await apiClient.delete(`/api/lessons/${lesId}`);
+      await apiClient.delete(`/lessons/${lesId}`);
       toast.success('Lesson deleted', { id: loader });
       handleOpenBuilder(selectedPath);
     } catch (err) {
@@ -299,7 +301,7 @@ export default function AdminLearning() {
     const moduleIds = newModules.map((m) => m._id);
     const loader = toast.loading('Reordering modules...');
     try {
-      await apiClient.post('/api/admin/content/modules/reorder', {
+      await apiClient.post('/admin/content/modules/reorder', {
         learningPathId: selectedPath._id,
         moduleIds
       });
@@ -324,7 +326,7 @@ export default function AdminLearning() {
     const lessonIds = newLessons.map((l) => l._id);
     const loader = toast.loading('Reordering lessons...');
     try {
-      await apiClient.post('/api/admin/content/lessons/reorder', {
+      await apiClient.post('/admin/content/lessons/reorder', {
         moduleId: mod._id,
         lessonIds
       });

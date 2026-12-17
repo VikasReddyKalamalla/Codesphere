@@ -28,7 +28,7 @@ const getLogs = async (query = {}, requestingUser) => {
       .skip(skip)
       .limit(Number(limit))
       .populate('notification', 'title category type priority')
-      .populate('recipient', 'name email')
+      .populate('recipient', 'fullName email')
       .lean(),
     NotificationLog.countDocuments(filter),
   ]);
@@ -51,7 +51,7 @@ const getLogs = async (query = {}, requestingUser) => {
 const getLogById = async (logId, requestingUser) => {
   const log = await NotificationLog.findById(logId)
     .populate('notification', 'title category type priority message')
-    .populate('recipient', 'name email');
+    .populate('recipient', 'fullName email');
 
   if (!log) {
     throw createError('Log entry not found', 404);

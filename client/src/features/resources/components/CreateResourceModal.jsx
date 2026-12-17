@@ -23,6 +23,8 @@ export const CreateResourceModal = ({ onClose, onSubmit }) => {
 
   const [selectedFile, setSelectedFile] = useState(null);
 
+  const [submitting, setSubmitting] = useState(false);
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     setFormData(prev => ({
@@ -31,8 +33,9 @@ export const CreateResourceModal = ({ onClose, onSubmit }) => {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     if (!formData.title.trim()) {
       return toast.error('Resource title is required');
     }
@@ -45,14 +48,16 @@ export const CreateResourceModal = ({ onClose, onSubmit }) => {
     payload.append('title', formData.title.trim());
     payload.append('description', formData.description.trim());
     payload.append('category', formData.category);
+    if (formData.subCategory) payload.append('subCategory', formData.subCategory);
+    if (formData.instructor) payload.append('instructor', formData.instructor);
     payload.append('difficulty', formData.difficulty);
     payload.append('resourceType', resourceType);
     payload.append('language', formData.language);
     payload.append('isPremium', formData.isPremium);
-    
+
     if (formData.tags) {
       const tagsArray = formData.tags.split(',').map(t => t.trim().toLowerCase()).filter(Boolean);
-      tagsArray.forEach(t => payload.append('tags[]', t));
+      tagsArray.forEach(t => payload.append('tags', t));
     }
     if (formData.externalUrl) payload.append('externalUrl', formData.externalUrl);
     if (formData.codeContent) payload.append('codeContent', formData.codeContent);
@@ -63,9 +68,18 @@ export const CreateResourceModal = ({ onClose, onSubmit }) => {
       payload.append('file', selectedFile);
     }
 
-    onSubmit && onSubmit(payload);
-    toast.success('Programming resource published to CodeSphere Library!');
-    onClose();
+    setSubmitting(true);
+    try {
+      if (onSubmit) {
+        await onSubmit(payload);
+      }
+      toast.success('Programming resource published to CodeSphere Library!');
+      onClose();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to publish resource');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (

@@ -29,6 +29,9 @@ const inviteSchema = new mongoose.Schema(
 );
 
 // Only one pending invite per user per community
-inviteSchema.index({ communityId: 1, invitedUser: 1, status: 1 }, { unique: true });
+inviteSchema.index(
+  { communityId: 1, invitedUser: 1 },
+  { unique: true, partialFilterExpression: { status: 'pending' } }
+);
 
 module.exports = mongoose.model('CommunityInvite', inviteSchema);

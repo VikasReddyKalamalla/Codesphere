@@ -1,12 +1,10 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Button } from '@components/common/Button.jsx';
-import toast from 'react-hot-toast';
 
 export const PublishCourse = () => {
-  const handlePub = () => {
-    toast.success('Course workspace published successfully!');
-  };
+  const navigate = useNavigate();
   return (
-    <Button variant="primary" onClick={handlePub} size="sm">Publish syllabus</Button>
+    <Button variant="primary" onClick={() => navigate('/instructor/learning-paths')} size="sm">Publish syllabus</Button>
   );
 };

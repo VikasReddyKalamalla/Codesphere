@@ -30,7 +30,7 @@ const lessonSchema = new mongoose.Schema(
     },
     type: {
       type:     String,
-      enum:     { values: ['video', 'article', 'code'], message: '{VALUE} is not a valid lesson type' },
+      enum:     { values: ['video', 'article', 'code', 'quiz'], message: '{VALUE} is not a valid lesson type' },
       required: [true, 'Lesson type is required'],
     },
 

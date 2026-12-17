@@ -1,6 +1,7 @@
 const asyncHandler = require('../utils/asyncHandler');
 const { successResponse } = require('../utils/apiResponse');
 const contentService = require('../services/adminContent.service');
+const { getIO } = require('../services/socket.service');
 const { broadcastDataChange } = require('../utils/realtimeBroadcast');
 
 const emitContentChange = (action, payload = {}) => {

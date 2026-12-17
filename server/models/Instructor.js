@@ -119,6 +119,21 @@ const instructorSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    payoutMethod: {
+      type: String,
+      enum: ['UPI', 'Stripe', 'Bank'],
+      default: 'UPI',
+    },
+    payoutDetail: {
+      type: String,
+      trim: true,
+      maxlength: 200,
+      default: '',
+    },
+    preferences: {
+      autoMeeting: { type: Boolean, default: true },
+      notifySubmissions: { type: Boolean, default: true },
+    },
     // Administrative
     status: {
       type: String,

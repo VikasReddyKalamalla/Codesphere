@@ -310,13 +310,19 @@ const getSavedResources = async (userId) => {
 // 8. NOTIFICATIONS  (GET /api/dashboard/notifications)
 // ─────────────────────────────────────────────────────────────────────────────
 const getNotifications = async (userId) => {
-  const [notifications, unreadCount] = await Promise.all([
-    Notification.find({ userId })
+  const [rawNotifications, unreadCount] = await Promise.all([
+    Notification.find({ recipient: userId })
       .sort({ createdAt: -1 })
       .limit(10)
-      .select('title message type read createdAt'),
-    Notification.countDocuments({ userId, read: false }),
+      .select('title message type status createdAt')
+      .lean(),
+    Notification.countDocuments({ recipient: userId, status: 'Unread' }),
   ]);
+
+  const notifications = rawNotifications.map((n) => ({
+    ...n,
+    read: n.status === 'Read',
+  }));
 
   return { unreadCount, notifications };
 };

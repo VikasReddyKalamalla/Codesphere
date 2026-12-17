@@ -165,18 +165,20 @@ const updateChannel = async (channelId, body, userId) => {
   if (!channel) throw createError('Channel not found', 404);
 
   const community = await Community.findById(channel.community);
+  if (!community) throw createError('Parent community not found', 404);
   const isOwner = community.owner.toString() === userId.toString();
   const isMod = community.moderators.some((m) => m.toString() === userId.toString());
   if (!isOwner && !isMod) {
     throw createError('Not authorized to edit channel', 403);
   }
 
-  if (body.name) {
-    body.name = body.name.toLowerCase().trim().replace(/\s+/g, '-');
-    body.slug = body.name;
+  const { community: _ignoredCommunity, ...safeBody } = body || {};
+  if (safeBody.name) {
+    safeBody.name = safeBody.name.toLowerCase().trim().replace(/\s+/g, '-');
+    safeBody.slug = safeBody.name;
   }
 
-  const updated = await Channel.findByIdAndUpdate(channelId, body, { new: true, runValidators: true });
+  const updated = await Channel.findByIdAndUpdate(channelId, safeBody, { new: true, runValidators: true });
   return updated;
 };
 
@@ -188,6 +190,7 @@ const deleteChannel = async (channelId, userId) => {
   if (!channel) throw createError('Channel not found', 404);
 
   const community = await Community.findById(channel.community);
+  if (!community) throw createError('Parent community not found', 404);
   const isOwner = community.owner.toString() === userId.toString();
   if (!isOwner) {
     throw createError('Only the community owner can delete channels', 403);

@@ -1,5 +1,14 @@
 const LiveSession            = require('../models/LiveSession');
 const SessionRegistration    = require('../models/SessionRegistration');
+const SessionReminder        = require('../models/SessionReminder');
+const SessionRecording       = require('../models/SessionRecording');
+const SessionAttendance      = require('../models/SessionAttendance');
+const SessionFeedback        = require('../models/SessionFeedback');
+const SessionPoll            = require('../models/SessionPoll');
+const SessionQuestion        = require('../models/SessionQuestion');
+const SessionQuiz            = require('../models/SessionQuiz');
+const SessionResource        = require('../models/SessionResource');
+const SessionCertificate     = require('../models/SessionCertificate');
 const { getPagination }      = require('../utils/pagination');
 
 const createError = (message, statusCode) => {
@@ -106,6 +115,9 @@ const updateSession = async (id, body, userId, userRole) => {
   // Recalculate duration if times changed
   const newStart = body.startTime ? new Date(body.startTime) : session.startTime;
   const newEnd   = body.endTime   ? new Date(body.endTime)   : session.endTime;
+  if (newStart >= newEnd) {
+    throw createError('End time must be after start time', 400);
+  }
   body.duration  = Math.round((newEnd - newStart) / 60000);
 
   return LiveSession.findByIdAndUpdate(id, body, { new: true, runValidators: true });
@@ -121,7 +133,18 @@ const deleteSession = async (id, userId, userRole) => {
     throw createError('Only the host or admin can delete this session', 403);
   }
 
-  await SessionRegistration.deleteMany({ sessionId: id });
+  await Promise.all([
+    SessionRegistration.deleteMany({ sessionId: id }),
+    SessionReminder.deleteMany({ sessionId: id }),
+    SessionRecording.deleteMany({ sessionId: id }),
+    SessionAttendance.deleteMany({ sessionId: id }),
+    SessionFeedback.deleteMany({ sessionId: id }),
+    SessionPoll.deleteMany({ sessionId: id }),
+    SessionQuestion.deleteMany({ sessionId: id }),
+    SessionQuiz.deleteMany({ sessionId: id }),
+    SessionResource.deleteMany({ sessionId: id }),
+    SessionCertificate.deleteMany({ sessionId: id }),
+  ]);
   await session.deleteOne();
 };
 

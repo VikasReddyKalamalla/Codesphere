@@ -2,6 +2,22 @@ const express = require('express');
 const router = express.Router();
 const WorkspaceCloud = require('../models/WorkspaceCloud');
 const path = require('path');
+const { protect } = require('../middlewares/auth.middleware');
+
+router.use(protect);
+
+const assertCloudWorkspaceOwner = async (workspaceId, user) => {
+  const ws = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
+  if (!ws) return { found: false, ws: null };
+  const isOwner = String(ws.studentId) === String(user._id);
+  const isAdmin = user.role === 'admin';
+  if (!isOwner && !isAdmin) {
+    const err = new Error('Not authorized to access this cloud workspace');
+    err.statusCode = 403;
+    throw err;
+  }
+  return { found: true, ws };
+};
 const loadService = (relPath) => {
   const candidates = [
     path.resolve(__dirname, '../services/workspace-service/src/services', relPath),
@@ -50,27 +66,37 @@ async function safeDbQuery(dbPromise, fallbackValue = null, timeoutMs = 1000) {
  */
 router.post('/create', async (req, res) => {
   try {
-    const studentId = req.user?._id || req.user?.id || req.body.studentId || '650000000000000000000001';
-    const { title, language = 'javascript', templateType = 'node_express', plan = 'free', mode = 'learning', lessonId = null, courseId = null } = req.body;
+    const studentId = req.user._id;
+    const { workspaceId: requestedId, title, language = 'javascript', templateType = 'node_express', plan = 'free', mode = 'learning', lessonId = null, courseId = null } = req.body;
     
     const wsTitle = title || `${templateType.toUpperCase().replace('_', ' ')} Workspace`;
     const storagePath = path.join('workspaces', String(studentId), `ws_${Date.now()}`);
 
-    let workspaceDoc = await safeDbQuery(
-      WorkspaceCloud.create({
-        studentId,
-        courseId,
-        lessonId,
-        title: wsTitle,
-        language,
-        templateType,
-        plan,
-        mode,
-        status: 'provisioning',
-        storagePath
-      }),
-      null
-    );
+    let workspaceDoc = null;
+    if (requestedId && /^[0-9a-fA-F]{24}$/.test(String(requestedId))) {
+      workspaceDoc = await safeDbQuery(
+        WorkspaceCloud.findOne({ _id: requestedId, studentId }),
+        null
+      );
+    }
+
+    if (!workspaceDoc) {
+      workspaceDoc = await safeDbQuery(
+        WorkspaceCloud.create({
+          studentId,
+          courseId,
+          lessonId,
+          title: wsTitle,
+          language,
+          templateType,
+          plan,
+          mode,
+          status: 'provisioning',
+          storagePath
+        }),
+        null
+      );
+    }
 
     if (!workspaceDoc) {
       workspaceDoc = {
@@ -122,7 +148,7 @@ router.post('/create', async (req, res) => {
  */
 router.get('/student-workspaces', async (req, res) => {
   try {
-    const studentId = req.user?._id || req.user?.id || req.query.studentId || '650000000000000000000001';
+    const studentId = req.user._id;
     const workspaces = await safeDbQuery(
       WorkspaceCloud.find({ studentId }).sort({ updatedAt: -1 }),
       []
@@ -134,7 +160,7 @@ router.get('/student-workspaces', async (req, res) => {
       data: workspaces
     });
   } catch (err) {
-    return res.status(200).json({ success: true, count: 0, data: [] });
+    return res.status(500).json({ success: false, message: err.message });
   }
 });
 
@@ -145,6 +171,8 @@ router.post('/:workspaceId/mode', async (req, res) => {
   try {
     const { workspaceId } = req.params;
     const { mode, timerMinutes = 60 } = req.body;
+    const { found } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
     const expiresAt = mode === 'exam' ? new Date(Date.now() + timerMinutes * 60 * 1000) : null;
 
@@ -158,12 +186,12 @@ router.post('/:workspaceId/mode', async (req, res) => {
         },
         { new: true }
       ),
-      { mode, examConfig: { timerMinutes, expiresAt } }
+      null
     );
 
     return res.status(200).json({ success: true, data: workspaceDoc });
   } catch (err) {
-    return res.status(200).json({ success: true, data: { mode: req.body.mode || 'learning' } });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -173,45 +201,35 @@ router.post('/:workspaceId/mode', async (req, res) => {
 router.get('/:workspaceId/analytics', async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    const workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
+    const { found, ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
     return res.status(200).json({
       success: true,
-      data: workspaceDoc?.analytics || {
-        compileCount: 18,
-        runtimeErrors: 2,
-        timeSpentSeconds: 2450,
-        filesCreatedCount: 6,
-        hintsUsedCount: 4,
-        aiMessagesCount: 5,
-        testPassRate: 100
+      data: workspaceDoc.analytics || {
+        compileCount: 0,
+        runtimeErrors: 0,
+        timeSpentSeconds: 0,
+        filesCreatedCount: 0,
+        hintsUsedCount: 0,
+        aiMessagesCount: 0,
+        testPassRate: 0
       }
     });
   } catch (err) {
-    return res.status(200).json({
-      success: true,
-      data: {
-        compileCount: 18,
-        runtimeErrors: 2,
-        timeSpentSeconds: 2450,
-        filesCreatedCount: 6,
-        hintsUsedCount: 4,
-        aiMessagesCount: 5,
-        testPassRate: 100
-      }
-    });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
 /**
- * POST /api/cloud-workspace/:workspaceId/ai-tutor
+ * POST /api/cloud-workspace/:workspaceId/ai-tutor (and /ai-chat alias)
  */
-router.post('/:workspaceId/ai-tutor', async (req, res) => {
+const handleAiTutor = async (req, res) => {
   try {
     const { workspaceId } = req.params;
     const { prompt, action, codeSnippet, errorLog, lessonTitle, lessonObjectives } = req.body;
 
-    const workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
+    const { ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user).catch(() => ({ ws: null }));
     const studentMode = workspaceDoc?.mode || 'learning';
 
     const tutorContext = aiTutorEngine.assembleTutorContext({
@@ -230,9 +248,11 @@ router.post('/:workspaceId/ai-tutor', async (req, res) => {
 
     return res.status(200).json({ success: true, data: aiMessage });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
-});
+};
+router.post('/:workspaceId/ai-tutor', handleAiTutor);
+router.post('/:workspaceId/ai-chat', handleAiTutor);
 
 /**
  * POST /api/cloud-workspace/:workspaceId/annotation
@@ -240,7 +260,10 @@ router.post('/:workspaceId/ai-tutor', async (req, res) => {
 router.post('/:workspaceId/annotation', async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    const { file, line, comment, instructorName = 'Instructor' } = req.body;
+    if (req.user.role !== 'instructor' && req.user.role !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Only instructors or admins can add annotations' });
+    }
+    const { file, line, comment, instructorName = req.user.fullName || 'Instructor' } = req.body;
 
     const workspaceDoc = await safeDbQuery(
       WorkspaceCloud.findByIdAndUpdate(
@@ -254,10 +277,11 @@ router.post('/:workspaceId/annotation', async (req, res) => {
       ),
       null
     );
+    if (!workspaceDoc) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
-    return res.status(200).json({ success: true, data: workspaceDoc?.instructorAnnotations || [] });
+    return res.status(200).json({ success: true, data: workspaceDoc.instructorAnnotations || [] });
   } catch (err) {
-    return res.status(200).json({ success: true, data: [] });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -267,12 +291,15 @@ router.post('/:workspaceId/annotation', async (req, res) => {
 router.get('/:workspaceId/telemetry', async (req, res) => {
   try {
     const { workspaceId } = req.params;
+    const { found } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
+
     const runtime = containerManager.getWorkspaceStatus(workspaceId);
     const telemetry = await telemetryService.getContainerTelemetry(runtime?.containerName);
 
     return res.status(200).json({ success: true, data: telemetry });
   } catch (err) {
-    return res.status(200).json({ success: true, data: { cpuPercent: 1.8, memoryMb: 135, memoryPercent: 13.1, activeProcesses: 4 } });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -282,6 +309,9 @@ router.get('/:workspaceId/telemetry', async (req, res) => {
 router.get('/:workspaceId/ports', async (req, res) => {
   try {
     const { workspaceId } = req.params;
+    const { found } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
+
     const labeledPorts = await containerManager.scanExposedPreviewPortsWithLabels(workspaceId);
 
     return res.status(200).json({
@@ -289,18 +319,7 @@ router.get('/:workspaceId/ports', async (req, res) => {
       data: { workspaceId, ports: labeledPorts }
     });
   } catch (err) {
-    return res.status(200).json({
-      success: true,
-      data: {
-        workspaceId: req.params.workspaceId,
-        ports: [
-          { port: 3000, label: 'React / Web App', url: 'http://localhost:3000' },
-          { port: 5000, label: 'Python FastAPI / Flask', url: 'http://localhost:5000' },
-          { port: 5173, label: 'Vite Frontend', url: 'http://localhost:5173' },
-          { port: 8080, label: 'Spring Boot / Java App', url: 'http://localhost:8080' }
-        ]
-      }
-    });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -310,13 +329,13 @@ router.get('/:workspaceId/ports', async (req, res) => {
 router.get('/:workspaceId/env', async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    const workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
-    const studentId = workspaceDoc?.studentId || '650000000000000000000001';
+    const { found, ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
-    const envVars = envManager.readEnvFile(studentId, workspaceId);
+    const envVars = envManager.readEnvFile(workspaceDoc.studentId, workspaceId);
     return res.status(200).json({ success: true, data: envVars });
   } catch (err) {
-    return res.status(200).json({ success: true, data: [{ key: 'PORT', value: '3000', isSecret: false }] });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -324,18 +343,16 @@ router.post('/:workspaceId/env', async (req, res) => {
   try {
     const { workspaceId } = req.params;
     const { envVars = [] } = req.body;
-    const workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
-    const studentId = workspaceDoc?.studentId || '650000000000000000000001';
+    const { found, ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
-    const result = envManager.syncEnvFile(studentId, workspaceId, envVars);
-    if (workspaceDoc && typeof workspaceDoc.save === 'function') {
-      workspaceDoc.environmentVars = envVars;
-      await safeDbQuery(workspaceDoc.save(), null, 500);
-    }
+    const result = envManager.syncEnvFile(workspaceDoc.studentId, workspaceId, envVars);
+    workspaceDoc.environmentVars = envVars;
+    await safeDbQuery(workspaceDoc.save(), null, 500);
 
     return res.status(200).json({ success: true, data: result });
   } catch (err) {
-    return res.status(200).json({ success: true, data: { synced: true, count: req.body.envVars?.length || 0 } });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -353,15 +370,18 @@ router.get('/marketplace/extensions', (req, res) => {
 router.post('/:workspaceId/auto-heal', async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    const workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
-    const studentId = workspaceDoc?.studentId || '650000000000000000000001';
-    const language = workspaceDoc?.language || 'javascript';
-    const plan = workspaceDoc?.plan || 'free';
+    const { found, ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
-    const wsInfo = await containerManager.autoHealWorkspaceContainer(studentId, workspaceId, language, plan);
+    const wsInfo = await containerManager.autoHealWorkspaceContainer(
+      workspaceDoc.studentId,
+      workspaceId,
+      workspaceDoc.language || 'javascript',
+      workspaceDoc.plan || 'free'
+    );
     return res.status(200).json({ success: true, data: wsInfo });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -371,17 +391,9 @@ router.post('/:workspaceId/auto-heal', async (req, res) => {
 router.get('/:workspaceId', async (req, res) => {
   try {
     const { workspaceId } = req.params;
-    let workspace = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
-
-    if (!workspace) {
-      workspace = {
-        _id: workspaceId,
-        title: 'Cloud Workspace',
-        language: 'javascript',
-        mode: 'learning',
-        plan: 'free',
-        status: 'running'
-      };
+    const { found, ws: workspace } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) {
+      return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
     }
 
     const runtime = containerManager.getWorkspaceStatus(workspaceId);
@@ -395,7 +407,25 @@ router.get('/:workspaceId', async (req, res) => {
       }
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
+  }
+});
+
+/**
+ * DELETE /api/cloud-workspace/:workspaceId
+ */
+router.delete('/:workspaceId', async (req, res) => {
+  try {
+    const { workspaceId } = req.params;
+    const { found, ws } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
+
+    await containerManager.stopWorkspaceContainer(workspaceId).catch(() => {});
+    await WorkspaceCloud.findByIdAndDelete(ws._id);
+
+    return res.status(200).json({ success: true, message: 'Cloud workspace deleted' });
+  } catch (err) {
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -407,19 +437,20 @@ router.post('/start', async (req, res) => {
     const { workspaceId } = req.body;
     if (!workspaceId) return res.status(400).json({ success: false, message: 'workspaceId is required' });
 
-    let workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
-    const studentId = workspaceDoc?.studentId || '650000000000000000000001';
-    const language = workspaceDoc?.language || 'javascript';
-    const plan = workspaceDoc?.plan || 'free';
+    const { found, ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
-    const wsInfo = await containerManager.createOrStartWorkspaceContainer(studentId, workspaceId, language, plan);
+    const wsInfo = await containerManager.createOrStartWorkspaceContainer(
+      workspaceDoc.studentId,
+      workspaceId,
+      workspaceDoc.language || 'javascript',
+      workspaceDoc.plan || 'free'
+    );
 
-    if (workspaceDoc && typeof workspaceDoc.save === 'function') {
-      workspaceDoc.status = 'running';
-      workspaceDoc.port = wsInfo.port;
-      workspaceDoc.lastOpened = new Date();
-      await safeDbQuery(workspaceDoc.save(), null, 500);
-    }
+    workspaceDoc.status = 'running';
+    workspaceDoc.port = wsInfo.port;
+    workspaceDoc.lastOpened = new Date();
+    await safeDbQuery(workspaceDoc.save(), null, 500);
 
     return res.status(200).json({
       success: true,
@@ -429,7 +460,7 @@ router.post('/start', async (req, res) => {
       }
     });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -441,12 +472,15 @@ router.post('/stop', async (req, res) => {
     const { workspaceId } = req.body;
     if (!workspaceId) return res.status(400).json({ success: false, message: 'workspaceId is required' });
 
+    const { found } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
+
     const result = await containerManager.stopWorkspaceContainer(workspaceId);
     await safeDbQuery(WorkspaceCloud.findByIdAndUpdate(workspaceId, { status: 'stopped' }), null);
 
     return res.status(200).json({ success: true, data: result });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -457,26 +491,16 @@ router.post('/:workspaceId/snapshot', async (req, res) => {
   try {
     const { workspaceId } = req.params;
     const { title = 'Checkpoint' } = req.body;
-    const workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
-    const studentId = workspaceDoc?.studentId || '650000000000000000000001';
+    const { found, ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
-    const snap = await snapshotService.saveSnapshot(studentId, workspaceId, title);
-
-    if (workspaceDoc && typeof workspaceDoc.save === 'function') {
-      workspaceDoc.snapshots.push(snap);
-      await safeDbQuery(workspaceDoc.save(), null, 500);
-    }
+    const snap = await snapshotService.saveSnapshot(workspaceDoc.studentId, workspaceId, title);
+    workspaceDoc.snapshots.push(snap);
+    await safeDbQuery(workspaceDoc.save(), null, 500);
 
     return res.status(200).json({ success: true, data: snap });
   } catch (err) {
-    return res.status(200).json({
-      success: true,
-      data: {
-        snapshotId: `snap_${Date.now()}`,
-        title: req.body?.title || 'Checkpoint',
-        createdAt: new Date()
-      }
-    });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 
@@ -487,14 +511,14 @@ router.post('/:workspaceId/restore-snapshot', async (req, res) => {
   try {
     const { workspaceId } = req.params;
     const { snapshotId } = req.body;
-    const workspaceDoc = await safeDbQuery(WorkspaceCloud.findById(workspaceId), null);
-    const studentId = workspaceDoc?.studentId || '650000000000000000000001';
+    const { found, ws: workspaceDoc } = await assertCloudWorkspaceOwner(workspaceId, req.user);
+    if (!found) return res.status(404).json({ success: false, message: 'Cloud workspace not found' });
 
-    const result = await snapshotService.restoreSnapshot(studentId, workspaceId, snapshotId);
+    const result = await snapshotService.restoreSnapshot(workspaceDoc.studentId, workspaceId, snapshotId);
 
     return res.status(200).json({ success: true, data: result });
   } catch (err) {
-    return res.status(500).json({ success: false, message: err.message });
+    return res.status(err.statusCode || 500).json({ success: false, message: err.message });
   }
 });
 

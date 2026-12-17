@@ -5,10 +5,10 @@ export const fetchDashboardThunk = () => async (dispatch, getState) => {
   dispatch(fetchStart());
   const token = getState().auth?.token;
   try {
-    const data = await fetchDashboardDataAPI(token);
-    dispatch(fetchSuccess(data));
+    const res = await fetchDashboardDataAPI(token);
+    dispatch(fetchSuccess(res?.data ?? res));
   } catch (err) {
-    const msg = err.response?.data?.message || 'Failed to fetch dashboard';
+    const msg = err.message || err.response?.data?.message || 'Failed to fetch dashboard';
     dispatch(fetchFailure(msg));
   }
 };

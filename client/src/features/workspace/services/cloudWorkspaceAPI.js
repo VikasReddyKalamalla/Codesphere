@@ -133,7 +133,7 @@ export const cloudWorkspaceAPI = {
    * Send prompt to embedded AI coding assistant
    */
   async sendAiMessage(workspaceId, data) {
-    const response = await apiClient.post(`/cloud-workspace/${workspaceId}/ai-chat`, data);
+    const response = await apiClient.post(`/cloud-workspace/${workspaceId}/ai-tutor`, data);
     return response.data;
   },
 

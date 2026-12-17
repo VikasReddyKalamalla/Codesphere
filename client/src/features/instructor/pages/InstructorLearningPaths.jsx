@@ -9,15 +9,19 @@ import apiClient from '@services/axios.js';
 export const InstructorLearningPaths = () => {
   const [paths, setPaths] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [newPath, setNewPath] = useState({ title: '', category: 'Programming', description: '', difficulty: 'Beginner' });
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/learning-paths');
-      const list = Array.isArray(res.data?.data) ? res.data.data : (res.data?.learningPaths || []);
+      const res = await apiClient.get('/learning');
+      const payload = res.data?.data;
+      const list = Array.isArray(payload) ? payload : (payload?.paths || payload?.learningPaths || res.data?.learningPaths || []);
       setPaths(list);
-    } catch {
-      // Keep state clean
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load learning paths');
     } finally {
       setLoading(false);
     }
@@ -26,6 +30,23 @@ export const InstructorLearningPaths = () => {
   useEffect(() => {
     loadData();
   }, []);
+
+  const handleCreatePath = async (e) => {
+    e.preventDefault();
+    if (!newPath.title.trim()) return;
+    setSaving(true);
+    try {
+      await apiClient.post('/learning', { ...newPath, isPublished: true });
+      toast.success('Learning path created!');
+      setIsModalOpen(false);
+      setNewPath({ title: '', category: 'Programming', description: '', difficulty: 'Beginner' });
+      await loadData();
+    } catch (err) {
+      toast.error(err?.message || 'Failed to create learning path');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="flex flex-col gap-6 w-full animate-fade-in text-slate-900 dark:text-slate-100 font-sans">
@@ -55,7 +76,7 @@ export const InstructorLearningPaths = () => {
             Refresh
           </button>
           <button 
-            onClick={() => toast.success('Learning path creation window opened')}
+            onClick={() => setIsModalOpen(true)}
             className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
           >
             <Plus size={16} />
@@ -63,6 +84,45 @@ export const InstructorLearningPaths = () => {
           </button>
         </div>
       </div>
+
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl">
+            <h3 className="text-lg font-black mb-4">Create Learning Path</h3>
+            <form onSubmit={handleCreatePath} className="flex flex-col gap-3 text-xs">
+              <input
+                type="text"
+                placeholder="Roadmap Title"
+                value={newPath.title}
+                onChange={(e) => setNewPath({ ...newPath, title: e.target.value })}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                required
+              />
+              <input
+                type="text"
+                placeholder="Category (e.g. Fullstack, AI, DSA)"
+                value={newPath.category}
+                onChange={(e) => setNewPath({ ...newPath, category: e.target.value })}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl"
+                required
+              />
+              <textarea
+                placeholder="Description"
+                value={newPath.description}
+                onChange={(e) => setNewPath({ ...newPath, description: e.target.value })}
+                className="px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl min-h-[80px]"
+                required
+              />
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 text-slate-500 font-bold">Cancel</button>
+                <button type="submit" disabled={saving} className="px-4 py-2 bg-blue-600 text-white rounded-xl font-bold disabled:opacity-60">
+                  {saving ? 'Creating...' : 'Create'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Grid */}
       {loading ? (

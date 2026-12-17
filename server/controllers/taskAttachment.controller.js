@@ -11,11 +11,12 @@ const getTaskAttachments = asyncHandler(async (req, res) => {
 // POST /api/tasks/:id/attachments
 const uploadAttachment = asyncHandler(async (req, res) => {
   // File data comes from request body (populated by upload middleware when used)
+  const body = req.body || {};
   const fileData = {
-    fileName: req.body.fileName || (req.file && req.file.originalname),
-    fileUrl:  req.body.fileUrl  || (req.file && `/uploads/${req.file.filename}`),
-    fileType: req.body.fileType || (req.file && req.file.mimetype) || '',
-    fileSize: req.body.fileSize || (req.file && req.file.size)    || 0,
+    fileName: body.fileName || (req.file && req.file.originalname),
+    fileUrl:  body.fileUrl  || (req.file && `/uploads/resource/${req.file.filename}`),
+    fileType: body.fileType || (req.file && req.file.mimetype) || '',
+    fileSize: body.fileSize || (req.file && req.file.size)    || 0,
   };
   const data = await taskAttachmentService.uploadAttachment(req.params.id, fileData, req.user._id);
   return successResponse(res, 201, 'Attachment uploaded successfully', data);

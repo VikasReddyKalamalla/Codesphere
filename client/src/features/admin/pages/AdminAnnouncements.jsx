@@ -82,18 +82,28 @@ export default function AdminAnnouncementsPage() {
   // Handle Like
   const handleLike = async (id) => {
     try {
-      await apiClient.post(`/announcements/${id}/like`);
+      const res = await apiClient.post(`/announcements/${id}/like`);
+      if (res.data?.announcement) {
+        setAnnouncements((prev) =>
+          prev.map((a) => (a._id === id ? res.data.announcement : a))
+        );
+      }
     } catch (err) {
-      // Silent catch
+      toast.error(err.message || 'Failed to update like');
     }
   };
 
   // Handle Repost
   const handleRepost = async (id) => {
     try {
-      await apiClient.post(`/announcements/${id}/repost`);
+      const res = await apiClient.post(`/announcements/${id}/repost`);
+      if (res.data?.announcement) {
+        setAnnouncements((prev) =>
+          prev.map((a) => (a._id === id ? res.data.announcement : a))
+        );
+      }
     } catch (err) {
-      // Silent catch
+      toast.error(err.message || 'Failed to update repost');
     }
   };
 

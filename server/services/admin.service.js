@@ -170,7 +170,8 @@ const getDashboard = async () => {
  * Generate overall platform statistics for deeper reporting.
  */
 const getStatistics = async () => {
-  const [usersByRole, usersByPlan, revenueByMonth] = await Promise.all([
+  const Resource = require('../models/Resource');
+  const [usersByRole, usersByPlan, revenueByMonth, learningPaths, resources, communities, events, sessions] = await Promise.all([
     User.aggregate([{ $group: { _id: '$role', count: { $sum: 1 } } }]),
     User.aggregate([{ $group: { _id: '$plan', count: { $sum: 1 } } }]),
     Payment.aggregate([
@@ -188,6 +189,11 @@ const getStatistics = async () => {
       { $sort: { '_id.year': -1, '_id.month': -1 } },
       { $limit: 12 },
     ]),
+    LearningPath.countDocuments(),
+    Resource.countDocuments(),
+    Community.countDocuments(),
+    Event.countDocuments(),
+    LiveSession.countDocuments(),
   ]);
 
   const formatGroup = (arr) =>
@@ -200,6 +206,11 @@ const getStatistics = async () => {
     usersByRole: formatGroup(usersByRole),
     usersByPlan: formatGroup(usersByPlan),
     revenueByMonth,
+    learningPaths,
+    resources,
+    communities,
+    events,
+    sessions,
   };
 };
 

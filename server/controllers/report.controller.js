@@ -16,7 +16,7 @@ const getAllReports = asyncHandler(async (req, res) => {
 
 // PUT /api/reports/:id  (admin only)
 const updateReportStatus = asyncHandler(async (req, res) => {
-  const data = await reportService.updateReportStatus(req.params.id, req.body.status, req.user._id);
+  const data = await reportService.updateReportStatus(req.params.id, req.body, req.user._id);
   return successResponse(res, 200, 'Report status updated successfully', data);
 });
 

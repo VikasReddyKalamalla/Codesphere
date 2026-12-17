@@ -159,34 +159,47 @@ const getAllProgress = async (userId) => {
   return Progress.find({ userId }).populate('learningPathId', 'title thumbnail category');
 };
 
+// Helper to resolve either an ObjectId or a slug/title to an actual LearningPath ObjectId
+const resolveLearningPathId = async (learningPathId) => {
+  if (!learningPathId) return null;
+  if (/^[0-9a-fA-F]{24}$/.test(String(learningPathId))) {
+    return learningPathId;
+  }
+  const term = String(learningPathId).replace(/[^a-zA-Z0-9-\s]/g, '').replace(/-/g, '.*');
+  const path = await LearningPath.findOne({
+    $or: [
+      { title: { $regex: new RegExp(term, 'i') } },
+      { category: { $regex: new RegExp(term, 'i') } },
+    ],
+  }).catch(() => null);
+  return path?._id || null;
+};
+
 // ─── ENROLL ───────────────────────────────────────────────────────────────────
 const enroll = async (userId, learningPathId) => {
-  const isMongoId = /^[0-9a-fA-F]{24}$/.test(String(learningPathId));
-  if (isMongoId) {
-    const path = await LearningPath.findById(learningPathId).catch(() => null);
-    if (path) {
-      await LearningPath.findByIdAndUpdate(learningPathId, { $inc: { totalStudents: 1 } }).catch(() => {});
-    }
+  const targetPathId = await resolveLearningPathId(learningPathId);
+  if (!targetPathId) {
+    throw createError('Learning path not found', 404);
   }
 
-  let progress = await Progress.findOne({ userId, learningPathId }).catch(() => null);
+  let progress = await Progress.findOne({ userId, learningPathId: targetPathId });
   if (progress) return progress; // already enrolled
 
-  try {
-    progress = await Progress.create({ userId, learningPathId, completedLessons: [] });
-  } catch (err) {
-    progress = { _id: `prog_${Date.now()}`, userId, learningPathId, completedLessons: [], completionPercentage: 0 };
-  }
+  progress = await Progress.create({ userId, learningPathId: targetPathId, completedLessons: [] });
+  await LearningPath.findByIdAndUpdate(targetPathId, { $inc: { totalStudents: 1 } }).catch(() => {});
 
   return progress;
 };
 
 // ─── UNENROLL ─────────────────────────────────────────────────────────────────
 const unenroll = async (userId, learningPathId) => {
-  const isMongoId = /^[0-9a-fA-F]{24}$/.test(String(learningPathId));
-  const progress = await Progress.findOneAndDelete({ userId, learningPathId }).catch(() => null);
-  if (progress && isMongoId) {
-    await LearningPath.findByIdAndUpdate(learningPathId, { $inc: { totalStudents: -1 } }).catch(() => {});
+  const targetPathId = await resolveLearningPathId(learningPathId);
+  if (!targetPathId) {
+    throw createError('Learning path not found', 404);
+  }
+  const progress = await Progress.findOneAndDelete({ userId, learningPathId: targetPathId });
+  if (progress) {
+    await LearningPath.findByIdAndUpdate(targetPathId, { $inc: { totalStudents: -1 } }).catch(() => {});
   }
   return { message: 'Unenrolled' };
 };

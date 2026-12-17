@@ -29,10 +29,13 @@ const postSchema = new mongoose.Schema(
       maxlength: [10000, 'Content cannot exceed 10000 characters'],
     },
 
-    // ─── Media ────────────────────────────────────────────────────────────────
-    images:      [{ type: String }],
-    videos:      [{ type: String }],
-    attachments: [{ type: String }],
+    // ─── Media & Interactive Content ──────────────────────────────────────────
+    images:       [{ type: String }],
+    videos:       [{ type: String }],
+    attachments:  [{ type: String }],
+    codeSnippet:  { type: String, default: '' },
+    codeLanguage: { type: String, default: '' },
+    poll:         { type: mongoose.Schema.Types.Mixed, default: null },
 
     // ─── Interactions ─────────────────────────────────────────────────────────
     likes:       [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }],

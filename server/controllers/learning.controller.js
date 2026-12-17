@@ -23,7 +23,7 @@ const createPath = asyncHandler(async (req, res) => {
 
 // PUT /api/learning/:id
 const updatePath = asyncHandler(async (req, res) => {
-  const data = await learningService.updatePath(req.params.id, req.body, req.user._id);
+  const data = await learningService.updatePath(req.params.id, req.body, req.user._id, req.user.role);
   return successResponse(res, 200, 'Learning path updated successfully', data);
 });
 

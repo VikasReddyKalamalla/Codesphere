@@ -151,13 +151,14 @@ export const Profile = () => {
         ...form,
         skills: form.skills ? form.skills.split(',').map((s) => s.trim()).filter(Boolean) : [],
       };
-      await updateProfileAPI(payload);
-      setProfile((prev) => ({ ...prev, ...payload }));
-      dispatch(updateUser(payload));
+      const res = await updateProfileAPI(payload);
+      const updatedUser = res?.data ?? res ?? payload;
+      setProfile((prev) => ({ ...prev, ...updatedUser }));
+      dispatch(updateUser(updatedUser));
       toast.success('Profile updated successfully!');
       setActiveTab('Overview');
-    } catch {
-      toast.error('Failed to save profile');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save profile');
     } finally {
       setSaving(false);
     }

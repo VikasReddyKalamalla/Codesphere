@@ -41,7 +41,7 @@ const getAllTemplates = async (query = {}) => {
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(Number(limit))
-      .populate('createdBy', 'name email')
+      .populate('createdBy', 'fullName email')
       .lean(),
     NotificationTemplate.countDocuments(filter),
   ]);
@@ -63,7 +63,7 @@ const getAllTemplates = async (query = {}) => {
 const getTemplateById = async (templateId) => {
   const template = await NotificationTemplate.findById(templateId).populate(
     'createdBy updatedBy',
-    'name email'
+    'fullName email'
   );
 
   if (!template) {

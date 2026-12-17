@@ -5,21 +5,29 @@ import { BackButton } from '@components/common/BackButton.jsx';
 import apiClient from '@services/axios.js';
 
 export const Students = () => {
-  const [students, setStudents] = useState([
-    { id: 'st1', name: 'Sarah Jenkins', email: 'sarah@example.com', enrolledCourses: 'React 19 Architecture', progress: '85%', joined: 'August 2, 2026' },
-    { id: 'st2', name: 'James Miller', email: 'james@example.com', enrolledCourses: 'Python System Compilers', progress: '62%', joined: 'July 28, 2026' }
-  ]);
+  const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
 
   const fetchStudents = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/instructor/students');
-      const list = Array.isArray(res.data?.data) ? res.data.data : (res.data?.students || []);
-      if (list.length > 0) setStudents(list);
-    } catch {
-      // Keep state clean
+      const res = await apiClient.get('/instructor-students');
+      const payload = res.data?.data;
+      const list = Array.isArray(payload) ? payload : (payload?.students || res.data?.students || []);
+      setStudents(
+        list.map((s) => ({
+          id: s._id || s.student,
+          studentId: s.student,
+          name: s.studentInfo?.fullName || s.name || s.fullName || 'Student',
+          email: s.studentInfo?.email || s.email || '',
+          enrolledCourses: s.learningPath?.title || s.enrolledCourses || 'Enrolled Path',
+          progress: typeof s.overallProgress === 'number' ? `${s.overallProgress}%` : (s.progress || '0%'),
+          joined: s.enrolledAt ? new Date(s.enrolledAt).toLocaleDateString() : (s.joined || 'Active'),
+        }))
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load enrolled students');
     } finally {
       setLoading(false);
     }

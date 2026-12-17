@@ -10,12 +10,12 @@ const createError = (message, statusCode) => {
 
 // ─── SUBMIT PROJECT ───────────────────────────────────────────────────────────
 const submitProject = async (projectId, body, userId) => {
-  const { submissionType, githubUrl, zipFileUrl, liveDemoUrl, notes } = body;
+  const { submissionType, githubUrl, zipFileUrl, liveDemoUrl, codeLanguage, codeContent, notes } = body;
 
   const project = await SandboxProject.findById(projectId);
   if (!project) throw createError('Sandbox project not found', 404);
 
-  // Validate submission type and URL
+  // Validate submission type and URL/code
   if (submissionType === 'github' && !githubUrl) {
     throw createError('GitHub URL is required for GitHub submissions', 400);
   }
@@ -24,6 +24,9 @@ const submitProject = async (projectId, body, userId) => {
   }
   if (submissionType === 'live_demo' && !liveDemoUrl) {
     throw createError('Live demo URL is required for live demo submissions', 400);
+  }
+  if (submissionType === 'code' && !codeContent) {
+    throw createError('Code content is required for code submissions', 400);
   }
 
   // Check for existing submission
@@ -35,6 +38,8 @@ const submitProject = async (projectId, body, userId) => {
     submission.githubUrl      = githubUrl || '';
     submission.zipFileUrl     = zipFileUrl || '';
     submission.liveDemoUrl    = liveDemoUrl || '';
+    submission.codeLanguage   = codeLanguage || '';
+    submission.codeContent    = codeContent || '';
     submission.notes          = notes || '';
     submission.status         = 'pending';
     submission.submittedAt    = new Date();
@@ -45,10 +50,12 @@ const submitProject = async (projectId, body, userId) => {
       projectId,
       userId,
       submissionType,
-      githubUrl:   githubUrl || '',
-      zipFileUrl:  zipFileUrl || '',
-      liveDemoUrl: liveDemoUrl || '',
-      notes:       notes || '',
+      githubUrl:    githubUrl || '',
+      zipFileUrl:   zipFileUrl || '',
+      liveDemoUrl:  liveDemoUrl || '',
+      codeLanguage: codeLanguage || '',
+      codeContent:  codeContent || '',
+      notes:        notes || '',
     });
   }
 
@@ -64,11 +71,24 @@ const updateSubmission = async (submissionId, body, userId) => {
     throw createError('You can only update your own submissions', 403);
   }
 
-  submission.submissionType = body.submissionType || submission.submissionType;
-  submission.githubUrl      = body.githubUrl      || submission.githubUrl;
-  submission.zipFileUrl     = body.zipFileUrl     || submission.zipFileUrl;
-  submission.liveDemoUrl    = body.liveDemoUrl    || submission.liveDemoUrl;
-  submission.notes          = body.notes          || submission.notes;
+  const nextType = body.submissionType !== undefined ? body.submissionType : submission.submissionType;
+  const nextGithub = body.githubUrl !== undefined ? body.githubUrl : submission.githubUrl;
+  const nextZip = body.zipFileUrl !== undefined ? body.zipFileUrl : submission.zipFileUrl;
+  const nextDemo = body.liveDemoUrl !== undefined ? body.liveDemoUrl : submission.liveDemoUrl;
+  const nextCode = body.codeContent !== undefined ? body.codeContent : submission.codeContent;
+
+  if (nextType === 'github' && !nextGithub) throw createError('GitHub URL is required for GitHub submissions', 400);
+  if (nextType === 'zip' && !nextZip) throw createError('ZIP file URL is required for ZIP submissions', 400);
+  if (nextType === 'live_demo' && !nextDemo) throw createError('Live demo URL is required for live demo submissions', 400);
+  if (nextType === 'code' && !nextCode) throw createError('Code content is required for code submissions', 400);
+
+  submission.submissionType = nextType;
+  submission.githubUrl      = nextGithub;
+  submission.zipFileUrl     = nextZip;
+  submission.liveDemoUrl    = nextDemo;
+  if (body.codeLanguage !== undefined) submission.codeLanguage = body.codeLanguage;
+  submission.codeContent    = nextCode;
+  if (body.notes !== undefined) submission.notes = body.notes;
   submission.status         = 'pending';
   submission.submittedAt    = new Date();
   await submission.save();
@@ -137,8 +157,11 @@ const reviewSubmission = async (submissionId, reviewData, reviewerId, userRole) 
 
   const project = submission.projectId;
 
-  if (project.instructor.toString() !== reviewerId.toString() && userRole !== 'admin') {
+  if (project && project.instructor.toString() !== reviewerId.toString() && userRole !== 'admin') {
     throw createError('Only the project instructor can review submissions', 403);
+  }
+  if (!project && userRole !== 'admin') {
+    throw createError('Only admins can review orphaned submissions', 403);
   }
 
   if (!['approved', 'rejected'].includes(status)) {

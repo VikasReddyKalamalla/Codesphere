@@ -26,7 +26,7 @@ const billingHistorySchema = new mongoose.Schema(
       default: 'subscription',
     },
     planName:     { type: String, default: '' },
-    billingCycle: { type: String, enum: ['monthly', 'yearly'], default: 'monthly' },
+    billingCycle: { type: String, enum: ['monthly', 'quarterly', 'yearly', 'custom', 'lifetime'], default: 'monthly' },
     amount:       { type: Number, default: 0 },
     tax:          { type: Number, default: 0 },
     discount:     { type: Number, default: 0 },

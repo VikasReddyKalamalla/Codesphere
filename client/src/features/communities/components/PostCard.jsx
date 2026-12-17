@@ -71,7 +71,8 @@ export const PostCard = ({ post = {}, community = {} }) => {
   };
 
   const handleShare = () => {
-    navigator.clipboard.writeText(toAppUrl(`/community/${post.communityId}/posts/${post._id}`));
+    const cid = post.communityId?._id || post.communityId;
+    navigator.clipboard.writeText(toAppUrl(`/community/${cid}/posts/${post._id}`));
     toast.success('Post link copied to clipboard!');
   };
 

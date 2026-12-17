@@ -9,8 +9,9 @@ import {
   getSessionByIdThunk,
   registerSessionThunk,
   cancelRegistrationThunk,
+  fetchMySessionsThunk,
 } from '../redux/sessionThunk.js';
-import { selectCurrentSession, selectSessionInteractivity } from '../redux/sessionSelectors.js';
+import { selectCurrentSession, selectSessionInteractivity, selectMySessions } from '../redux/sessionSelectors.js';
 import { selectCurrentUser } from '@features/auth/redux/authSelectors.js';
 import {
   publishSessionAPI,
@@ -32,6 +33,7 @@ export const SessionDetails = () => {
 
   const session = useSelector(selectCurrentSession);
   const interactivity = useSelector(selectSessionInteractivity);
+  const registeredSessions = useSelector(selectMySessions);
   const currentUser = useSelector(selectCurrentUser);
 
   const [resourceTitle, setResourceTitle] = useState('');
@@ -45,6 +47,7 @@ export const SessionDetails = () => {
 
   useEffect(() => {
     dispatch(getSessionByIdThunk(sessionId));
+    dispatch(fetchMySessionsThunk());
   }, [dispatch, sessionId]);
 
   if (!session) {
@@ -56,9 +59,12 @@ export const SessionDetails = () => {
   }
 
   const isHost = session.host?._id === currentUser?._id;
-  const isRegistered = interactivity.registrations?.some(
-    (reg) => reg.userId?._id === currentUser?._id && reg.status === 'registered'
-  ) || false;
+  const isRegistered =
+    registeredSessions?.some((s) => String(s?._id || s) === String(sessionId)) ||
+    interactivity.registrations?.some(
+      (reg) => reg.userId?._id === currentUser?._id && reg.status === 'registered'
+    ) ||
+    false;
 
   const handleRegister = async () => {
     try {

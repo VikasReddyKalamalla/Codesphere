@@ -41,15 +41,27 @@ const getUserDownloads = async (userId, { page = 1, limit = 20 }) => {
   const total = await Download.countDocuments({ userId });
   const { skip, ...meta } = getPagination(page, limit, total);
 
-  const downloads = await Download.find({ userId })
-    .populate({
-      path:   'resourceId',
-      select: 'title description thumbnail resourceType category',
-      populate: { path: 'category', select: 'name icon' },
-    })
-    .sort({ downloadedAt: -1 })
-    .skip(skip)
-    .limit(meta.limit);
+  let downloads;
+  try {
+    downloads = await Download.find({ userId })
+      .populate({
+        path:   'resourceId',
+        select: 'title description thumbnail resourceType category',
+        populate: { path: 'category', select: 'name icon' },
+      })
+      .sort({ downloadedAt: -1 })
+      .skip(skip)
+      .limit(meta.limit);
+  } catch {
+    downloads = await Download.find({ userId })
+      .populate({
+        path:   'resourceId',
+        select: 'title description thumbnail resourceType category',
+      })
+      .sort({ downloadedAt: -1 })
+      .skip(skip)
+      .limit(meta.limit);
+  }
 
   return { ...meta, downloads };
 };

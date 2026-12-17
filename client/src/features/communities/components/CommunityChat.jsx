@@ -755,11 +755,15 @@ export const CommunityChat = ({ communityId, communityName }) => {
                   className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-slate-800/60 transition-all cursor-pointer"
                   onClick={() => {
                     if (user._id !== currentUser?._id) {
-                      openDirectChatAPI(user._id).then(res => {
-                        dispatch(setActiveDirectChat(res.data));
-                        dispatch(setActiveMode('direct'));
-                        toast.success(`Opened chat with ${user.fullName}`);
-                      });
+                      openDirectChatAPI(user._id)
+                        .then((res) => {
+                          dispatch(setActiveDirectChat(res.data));
+                          dispatch(setActiveMode('direct'));
+                          toast.success(`Opened chat with ${user.fullName}`);
+                        })
+                        .catch((err) => {
+                          toast.error(err?.message || 'Failed to open direct chat');
+                        });
                     }
                   }}
                 >

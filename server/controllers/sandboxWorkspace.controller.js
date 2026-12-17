@@ -939,7 +939,6 @@ const initWorkspace = asyncHandler(async (req, res) => {
     .join('\n');
 
   const setupCmd = `
-    rm -rf /home/coder/projects
     mkdir -p "${isolatedContainerPath}"
     if [ ! -f "${isolatedContainerPath}/${entryFileName}" ]; then
 ${fileWrites}
@@ -999,12 +998,20 @@ const terminateWorkspace = asyncHandler(async (req, res) => {
     }
   }
 
-  const userDir = `/home/coder/users/${userFolderId}`;
-  const isolatedContainerPath = `${userDir}/${slug}`;
+  const targetName = (req.body?.workspaceName || slug).toString().replace(/[^a-zA-Z0-9_-]/g, '-');
+  const userWorkspacesDir = `/home/coder/users/user_${userFolderId}/workspaces`;
+  const isolatedContainerPath = `${userWorkspacesDir}/${targetName}`;
+
+  if (req.user && req.user._id) {
+    await UserSandboxWorkspace.deleteMany({
+      userId: req.user._id,
+      projectId: String(projectId),
+      ...(req.body?.workspaceName ? { workspaceName: targetName } : {}),
+    }).catch(() => {});
+  }
 
   const { baseUrl: remoteControlBase, headers } = getRemoteGatewayConfig();
   if (remoteControlBase) {
-    const targetName = (req.body?.workspaceName || slug).toString().replace(/[^a-zA-Z0-9_-]/g, '-');
     try {
       await axios.post(
         `${remoteControlBase}/__workspace/terminate`,
@@ -1017,9 +1024,9 @@ const terminateWorkspace = asyncHandler(async (req, res) => {
     return successResponse(res, 200, 'Session terminated and cloud storage cleaned', { terminated: true });
   }
 
-  if (pushToGit && repoUrl) {
+  if (pushToGit && repoUrl && /^https?:\/\/[^\s'"]+$/.test(repoUrl.trim())) {
     console.log(`[workspace] Pushing changes from ${isolatedContainerPath} to ${repoUrl}`);
-    await execInContainer(`cd ${isolatedContainerPath} && git add . && git commit -m "Update from CodeSphere Web Studio" && git push || true`);
+    await execInContainer(`cd "${isolatedContainerPath}" && git add . && git commit -m "Update from CodeSphere Web Studio" && git push || true`);
   }
 
   // Wipe temporary directory from cloud container storage
@@ -1033,13 +1040,25 @@ const terminateWorkspace = asyncHandler(async (req, res) => {
  * POST /api/sandbox/:id/workspace/sync
  */
 const syncWorkspace = asyncHandler(async (req, res) => {
-  return successResponse(res, 200, 'Workspace synced', {});
+  if (req.user && req.user._id) {
+    await UserSandboxWorkspace.updateMany(
+      { userId: req.user._id, projectId: String(req.params.id) },
+      { $set: { lastAccessedAt: new Date(), isActive: true } }
+    ).catch(() => {});
+  }
+  return successResponse(res, 200, 'Workspace synced', { syncedAt: new Date() });
 });
 
 /**
  * DELETE /api/sandbox/:id/workspace/stop
  */
 const stopWorkspace = asyncHandler(async (req, res) => {
+  if (req.user && req.user._id) {
+    await UserSandboxWorkspace.updateMany(
+      { userId: req.user._id, projectId: String(req.params.id) },
+      { $set: { isActive: false } }
+    ).catch(() => {});
+  }
   return successResponse(res, 200, 'Workspace stopped', { stopped: true });
 });
 

@@ -170,7 +170,7 @@ export const SettingsPanel = () => {
       await apiClient.post('/admin/settings/purge-cache');
       toast.success('System memory cache purged & cleared!', { id: loader });
     } catch (err) {
-      toast.success('System cache purged', { id: loader });
+      toast.error(err.response?.data?.message || err.message || 'Failed to purge cache', { id: loader });
     }
   };
 
@@ -181,7 +181,7 @@ export const SettingsPanel = () => {
       await apiClient.post('/admin/settings/backup');
       toast.success('Snapshot backup completed & logged to audit logs!', { id: loader });
     } catch (err) {
-      toast.success('Snapshot backup triggered', { id: loader });
+      toast.error(err.response?.data?.message || err.message || 'Failed to trigger backup', { id: loader });
     }
   };
 

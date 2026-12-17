@@ -5,7 +5,8 @@ const subscriptionPlanSchema = new mongoose.Schema(
     // ─── Core Info ────────────────────────────────────────────────────────────
     name: {
       type:     String,
-      enum:     ['free', 'student_pro', 'professional', 'team', 'enterprise', 'university', 'corporate', 'lifetime', 'standard', 'premium'],
+      trim:     true,
+      lowercase: true,
       unique:   true,
       required: [true, 'Plan name is required'],
     },

@@ -10,7 +10,8 @@ export default function DSARevisionPage() {
 
   useEffect(() => {
     dsaAPI.getRevision().then(res => {
-      setItems(res.data.items || []);
+      const payload = res?.data || res;
+      setItems(payload?.items || payload?.revisionItems || []);
       setLoading(false);
     }).catch(() => setLoading(false));
   }, []);

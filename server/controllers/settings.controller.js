@@ -25,7 +25,7 @@ exports.getDevices = async (req, res) => {
     const devices = await settingsService.getUserDevices(req.user._id);
     res.status(200).json({ success: true, data: devices });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.statusCode || 500).json({ success: false, message: error.message });
   }
 };
 
@@ -35,7 +35,7 @@ exports.revokeDevice = async (req, res) => {
     const result = await settingsService.revokeDevice(req.user._id, req.params.deviceId, io);
     res.status(200).json({ success: true, ...result });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.statusCode || (error.name === 'CastError' ? 400 : 500)).json({ success: false, message: error.message });
   }
 };
 
@@ -73,7 +73,7 @@ exports.revokeApiKey = async (req, res) => {
     const result = await settingsService.revokeApiKey(req.user._id, req.params.keyId);
     res.status(200).json({ success: true, ...result });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(error.statusCode || (error.name === 'CastError' ? 400 : 500)).json({ success: false, message: error.message });
   }
 };
 
@@ -110,7 +110,7 @@ exports.exportUserData = async (req, res) => {
     const settings = await settingsService.getUserSettings(req.user._id);
     const exportData = {
       exportTimestamp: new Date().toISOString(),
-      user: { id: req.user._id, name: req.user.name, email: req.user.email },
+      user: { id: req.user._id, fullName: req.user.fullName, name: req.user.fullName, email: req.user.email },
       settings,
     };
     res.setHeader('Content-Type', 'application/json');

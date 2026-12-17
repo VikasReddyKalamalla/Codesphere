@@ -33,7 +33,9 @@ export const createResourceAPI = async (payload) => {
 };
 
 export const updateResourceAPI = async (id, payload) => {
-  const res = await apiClient.put(`/resources/${id}`, payload);
+  const isFormData = payload instanceof FormData;
+  const config = isFormData ? { headers: { 'Content-Type': 'multipart/form-data' } } : {};
+  const res = await apiClient.put(`/resources/${id}`, payload, config);
   return res.data;
 };
 
@@ -64,5 +66,20 @@ export const trackDownloadAPI = async (id) => {
 
 export const fetchAnalyticsAPI = async () => {
   const res = await apiClient.get('/resources/analytics');
+  return res.data;
+};
+
+export const addResourceBookmarkAPI = async (id) => {
+  const res = await apiClient.post(`/resources/${id}/bookmark`);
+  return res.data;
+};
+
+export const removeResourceBookmarkAPI = async (id) => {
+  const res = await apiClient.delete(`/resources/${id}/bookmark`);
+  return res.data;
+};
+
+export const fetchUserBookmarksAPI = async () => {
+  const res = await apiClient.get('/bookmarks');
   return res.data;
 };

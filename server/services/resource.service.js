@@ -106,12 +106,21 @@ const getAllResources = async (query) => {
   else if (sortBy === 'rating')    sortOptions.averageRating = sortOrder;
   else                             sortOptions.createdAt = sortOrder;
 
-  const resources = await Resource.find(filter)
-    .populate('category', 'name slug icon')
-    .populate('uploadedBy', 'fullName avatar')
-    .sort(sortOptions)
-    .skip(skip)
-    .limit(meta.limit);
+  let resources;
+  try {
+    resources = await Resource.find(filter)
+      .populate('category', 'name slug icon')
+      .populate('uploadedBy', 'fullName avatar')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(meta.limit);
+  } catch (err) {
+    resources = await Resource.find(filter)
+      .populate('uploadedBy', 'fullName avatar')
+      .sort(sortOptions)
+      .skip(skip)
+      .limit(meta.limit);
+  }
 
   return { ...meta, resources };
 };
@@ -254,7 +263,7 @@ const deleteResource = async (id, userId, userRole) => {
   const roleLower = String(userRole || '').toLowerCase();
   const isUploader = resource.uploadedBy && resource.uploadedBy.toString() === userId?.toString();
 
-  if (roleLower !== 'admin' && roleLower !== 'instructor' && !isUploader) {
+  if (roleLower !== 'admin' && !isUploader) {
     throw createError('You are not authorized to delete this resource', 403);
   }
 

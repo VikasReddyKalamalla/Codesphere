@@ -303,7 +303,7 @@ export const CommunityDetails = () => {
               {/* Members view */}
               {activeTab === 'members' && (
                 <CommunityMembers 
-                  members={community.membersDetails || []} 
+                  members={community.membersDetails || community.members || []} 
                   moderators={community.moderators || []}
                   owner={community.owner}
                   onPromote={handlePromoteModerator}
@@ -382,7 +382,7 @@ export const CommunityDetails = () => {
                     <span className="text-[7px] bg-indigo-50 dark:bg-indigo-950/45 text-indigo-650 dark:text-indigo-400 px-1 py-0.2 rounded border border-indigo-100 dark:border-indigo-500/10 font-bold tracking-wide uppercase">Owner</span>
                   </div>
 
-                  {community.moderatorsDetails?.map((mod) => (
+                  {(community.moderatorsDetails || community.moderators || []).filter((m) => typeof m === 'object').map((mod) => (
                     <div key={mod._id} className="flex items-center gap-2">
                       <div className="w-5.5 h-5.5 rounded-full overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950 flex items-center justify-center shrink-0">
                         <img src={mod.avatar} className="w-full h-full object-cover" />

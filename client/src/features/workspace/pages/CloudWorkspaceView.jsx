@@ -317,41 +317,33 @@ export const CloudWorkspaceView = () => {
     setMode('learning');
   };
 
-  const handleRunCodeInTerminal = () => {
+  const handleRunCodeInTerminal = async () => {
     setIsRunningCode(true);
     setTerminalOutput((prev) => prev + `\n➜  [COMPILING & RUNNING ${activeFileName} (${selectedLang.toUpperCase()})]...\n`);
-    
-    setTimeout(() => {
-      try {
-        let outputStr = '';
-        if (selectedLang === 'java') {
-          outputStr = `✔  javac ${activeFileName} ➔ 0 errors\n✔  java Solution\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nTest Case 1: nums = [2, 7, 11, 15], target = 9\nOutput: [0, 1] ➔ EXPECTED: [0, 1]\nStatus: ✅ PASSED (Execution Time: 12ms)\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nProcess completed with exit code 0`;
-        } else if (selectedLang === 'python') {
-          outputStr = `✔  python3 ${activeFileName}\nTwoSum Result: [0, 1]\nProcess completed with exit code 0`;
-        } else if (selectedLang === 'javascript' || selectedLang === 'typescript') {
-          const logs = [];
-          const customConsole = {
-            log: (...args) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
-            error: (...args) => logs.push('✖ ERROR: ' + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
-            warn: (...args) => logs.push('⚠️ WARN: ' + args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' '))
-          };
-          try {
-            const runFn = new Function('console', codeContent);
-            runFn(customConsole);
-            outputStr = logs.length > 0 ? logs.join('\n') : 'Process completed with exit code 0';
-          } catch (execErr) {
-            outputStr = `✖ [Runtime Error] ${execErr.message}`;
-          }
-        } else {
-          outputStr = `✔  g++ -O2 ${activeFileName} -o solution\n✔  ./solution\nC++ Execution Success\nProcess completed with exit code 0`;
-        }
-        setTerminalOutput((prev) => prev + outputStr + '\n');
-      } catch (err) {
-        setTerminalOutput((prev) => prev + `✖ [Execution Failure] ${err.message}\n`);
-      } finally {
-        setIsRunningCode(false);
-      }
-    }, 500);
+    try {
+      const apiBase = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:5001/api';
+      const token = localStorage.getItem('codesphere_token') || localStorage.getItem('token');
+      const res = await fetch(`${apiBase}/execute/run`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({
+          code: codeContent,
+          language: selectedLang,
+          input: '',
+        }),
+      });
+      const json = await res.json();
+      const execData = json?.data || json || {};
+      const out = execData.output || execData.stdout || execData.error || json?.message || 'Process completed';
+      setTerminalOutput((prev) => prev + `${out}\n`);
+    } catch (err) {
+      setTerminalOutput((prev) => prev + `✖ [Execution Failure] ${err.message}\n`);
+    } finally {
+      setIsRunningCode(false);
+    }
   };
 
   // ── Interactive Terminal CLI Command Handler ─────────────────────────────

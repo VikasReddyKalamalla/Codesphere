@@ -11,7 +11,8 @@ const searchUsers = asyncHandler(async (req, res) => {
     return res.status(200).json({ success: true, data: [] });
   }
 
-  const regex = new RegExp(q, 'i');
+  const escapedQ = String(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const regex = new RegExp(escapedQ, 'i');
   
   const users = await User.find({
     $or: [
@@ -60,11 +61,29 @@ const sendFriendRequest = asyncHandler(async (req, res) => {
     }
   }
 
-  const friendReq = await FriendRequest.create({
+  // Reuse prior rejected/stale request document between the pair if one exists
+  const priorSameDirection = await FriendRequest.findOne({
     sender: req.user._id,
     receiver: targetUserId,
-    status: 'pending'
   });
+
+  let friendReq;
+  if (priorSameDirection) {
+    priorSameDirection.status = 'pending';
+    friendReq = await priorSameDirection.save();
+  } else {
+    // Remove stale non-pending reverse record if any before creating
+    await FriendRequest.deleteMany({
+      sender: targetUserId,
+      receiver: req.user._id,
+      status: { $ne: 'pending' },
+    });
+    friendReq = await FriendRequest.create({
+      sender: req.user._id,
+      receiver: targetUserId,
+      status: 'pending'
+    });
+  }
 
   // Socket event will be handled separately if we want to emit from here,
   // or we can emit via the socket instance attached to app.

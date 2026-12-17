@@ -2,6 +2,7 @@ const Milestone       = require('../models/Milestone');
 const Workspace       = require('../models/Workspace');
 const WorkspaceMember = require('../models/WorkspaceMember');
 const activityService = require('./workspaceActivity.service');
+const { assertWorkspaceMember } = require('../utils/workspaceAccess');
 
 const createError = (message, statusCode) => {
   const err = new Error(message);
@@ -10,19 +11,7 @@ const createError = (message, statusCode) => {
 };
 
 // ─── ASSERT WORKSPACE MEMBERSHIP ─────────────────────────────────────────────
-const assertMember = async (workspaceId, userId) => {
-  if (!workspaceId) return { role: 'owner' };
-  try {
-    const workspace = await Workspace.findById(workspaceId);
-    if (!workspace) return { role: 'owner', workspaceId, userId };
-    if (workspace.ownerId && workspace.ownerId.toString() === userId.toString()) {
-      return { role: 'owner', workspaceId, userId };
-    }
-  } catch {}
-  const member = await WorkspaceMember.findOne({ workspaceId, userId });
-  if (member) return member;
-  return { role: 'owner', workspaceId, userId };
-};
+const assertMember = (workspaceId, userId) => assertWorkspaceMember(workspaceId, userId);
 
 // ─── GET MILESTONES ───────────────────────────────────────────────────────────
 const getWorkspaceMilestones = async (workspaceId, userId) => {
@@ -61,7 +50,7 @@ const createMilestone = async (body, userId) => {
   const member = await assertMember(workspaceId, userId);
 
   // Only owner or admin can create milestones
-  if (member.role === 'member') {
+  if (member.role !== 'owner' && member.role !== 'admin') {
     throw createError('Only workspace owners or admins can create milestones', 403);
   }
 
@@ -82,11 +71,12 @@ const updateMilestone = async (milestoneId, body, userId, userRole) => {
 
   const member = await assertMember(milestone.workspaceId, userId);
 
-  if (member.role === 'member' && userRole !== 'admin') {
+  if (member.role !== 'owner' && member.role !== 'admin' && userRole !== 'admin') {
     throw createError('Only workspace owners or admins can update milestones', 403);
   }
 
-  const updated = await Milestone.findByIdAndUpdate(milestoneId, body, { new: true, runValidators: true });
+  const { workspaceId: _ws, ...safeBody } = body || {};
+  const updated = await Milestone.findByIdAndUpdate(milestoneId, safeBody, { new: true, runValidators: true });
 
   return { ...updated.toObject(), progress: updated.taskCount > 0 ? ((updated.completedTaskCount / updated.taskCount) * 100).toFixed(1) : 0 };
 };
@@ -98,7 +88,7 @@ const completeMilestone = async (milestoneId, userId, userRole) => {
 
   const member = await assertMember(milestone.workspaceId, userId);
 
-  if (member.role === 'member' && userRole !== 'admin') {
+  if (member.role !== 'owner' && member.role !== 'admin' && userRole !== 'admin') {
     throw createError('Only workspace owners or admins can complete milestones', 403);
   }
 
@@ -120,7 +110,7 @@ const deleteMilestone = async (milestoneId, userId, userRole) => {
 
   const member = await assertMember(milestone.workspaceId, userId);
 
-  if (member.role === 'member' && userRole !== 'admin') {
+  if (member.role !== 'owner' && member.role !== 'admin' && userRole !== 'admin') {
     throw createError('Only workspace owners or admins can delete milestones', 403);
   }
 

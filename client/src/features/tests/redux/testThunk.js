@@ -5,6 +5,9 @@ import {
   fetchContestsAPI,
   submitTestAttemptAPI,
   createTestAPI,
+  addTestBookmarkAPI,
+  removeTestBookmarkAPI,
+  fetchUserTestBookmarksAPI,
 } from '../services/testAPI.js';
 
 import {
@@ -14,6 +17,8 @@ import {
   setSelectedTest,
   setLastAttemptResult,
   addTestItem,
+  setTestBookmarks,
+  toggleTestBookmark,
 } from './testSlice.js';
 
 export const fetchTestsThunk = (params) => async (dispatch) => {
@@ -83,6 +88,32 @@ export const createTestThunk = (payload) => async (dispatch) => {
     return newTest;
   } catch (err) {
     console.error('Error creating test:', err);
+    throw err;
+  }
+};
+
+export const fetchTestBookmarksThunk = () => async (dispatch) => {
+  try {
+    const res = await fetchUserTestBookmarksAPI();
+    const list = res?.data?.tests || res?.tests || res?.data || [];
+    dispatch(setTestBookmarks(Array.isArray(list) ? list : []));
+  } catch {
+    // Ignore if unauthenticated
+  }
+};
+
+export const toggleTestBookmarkThunk = (id) => async (dispatch, getState) => {
+  const strId = String(id);
+  const exists = (getState().tests?.userBookmarks || []).includes(strId);
+  dispatch(toggleTestBookmark(strId));
+  try {
+    if (exists) {
+      await removeTestBookmarkAPI(strId);
+    } else {
+      await addTestBookmarkAPI(strId);
+    }
+  } catch (err) {
+    dispatch(toggleTestBookmark(strId));
     throw err;
   }
 };

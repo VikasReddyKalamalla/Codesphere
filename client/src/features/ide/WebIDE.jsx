@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import axios from 'axios';
 import toast from 'react-hot-toast';
+import API_CONFIG from '@config/api.config.js';
 
 const WebIDE = () => {
   const [activeProject, setActiveProject] = useState(null);
@@ -39,10 +40,14 @@ const WebIDE = () => {
 
   // API calls
   const apiClient = axios.create({
-    baseURL: `${import.meta.env.VITE_API_BASE_URL}/ide`,
-    headers: {
-      Authorization: `Bearer ${localStorage.getItem('token')}`,
-    },
+    baseURL: `${API_CONFIG.BASE_URL}/ide`,
+  });
+  apiClient.interceptors.request.use((config) => {
+    const token = localStorage.getItem(API_CONFIG.TOKEN_KEY) || localStorage.getItem('token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
   });
 
   // Create workspace
@@ -94,14 +99,21 @@ const WebIDE = () => {
         params: { filePath: file.path },
       });
 
-      // Add to open tabs if not already there
-      if (!openTabs.find(tab => tab.path === file.path)) {
-        setOpenTabs([...openTabs, { ...file, language: response.data.data.language }]);
-      }
+      const loadedContent = response.data.data.content ?? '';
+      const loadedLang = response.data.data.language || 'plaintext';
+      const tabObj = { ...file, language: loadedLang, content: loadedContent };
 
-      setActiveFile(file);
-      setFileContent(response.data.data.content);
-      setFileLanguage(response.data.data.language);
+      setOpenTabs((prev) => {
+        const idx = prev.findIndex((tab) => tab.path === file.path);
+        if (idx > -1) {
+          return prev.map((t, i) => (i === idx ? tabObj : t));
+        }
+        return [...prev, tabObj];
+      });
+
+      setActiveFile(tabObj);
+      setFileContent(loadedContent);
+      setFileLanguage(loadedLang);
       unsavedChanges.delete(file.path);
       setUnsavedChanges(new Set(unsavedChanges));
     } catch (error) {
@@ -155,9 +167,10 @@ const WebIDE = () => {
   const saveAllFiles = async () => {
     try {
       for (const tab of openTabs) {
+        const contentToSave = tab.path === activeFile?.path ? fileContent : (tab.content ?? '');
         await apiClient.post('/file', {
           filePath: tab.path,
-          content: fileContent,
+          content: contentToSave,
         });
       }
       setUnsavedChanges(new Set());
@@ -171,10 +184,17 @@ const WebIDE = () => {
   const createNewFile = async () => {
     const fileName = prompt('Enter file name:');
     if (!fileName) return;
+    if (!activeProject) {
+      toast.error('Create or select a workspace first');
+      return;
+    }
+
+    const cleanName = fileName.trim().replace(/^\/+/, '');
+    const targetPath = cleanName.startsWith(`${activeProject}/`) ? cleanName : `${activeProject}/${cleanName}`;
 
     try {
       await apiClient.post('/file/create', {
-        filePath: `${fileName}`,
+        filePath: targetPath,
         content: '',
       });
       await loadWorkspaceStructure(activeProject);
@@ -384,6 +404,7 @@ const WebIDE = () => {
                     key={tab.path}
                     onClick={() => {
                       setActiveFile(tab);
+                      setFileContent(tab.content ?? '');
                       setFileLanguage(tab.language);
                     }}
                     className={`flex items-center gap-2 px-3 py-2 border-r border-gray-700 cursor-pointer hover:bg-gray-700 text-xs ${
@@ -427,7 +448,11 @@ const WebIDE = () => {
                   language={fileLanguage}
                   value={fileContent}
                   onChange={(value) => {
-                    setFileContent(value);
+                    const nextVal = value ?? '';
+                    setFileContent(nextVal);
+                    setOpenTabs((prev) =>
+                      prev.map((t) => (t.path === activeFile.path ? { ...t, content: nextVal } : t))
+                    );
                     const newSet = new Set(unsavedChanges);
                     newSet.add(activeFile.path);
                     setUnsavedChanges(newSet);

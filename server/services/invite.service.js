@@ -51,15 +51,25 @@ const acceptInvite = async (inviteId, userId) => {
     throw createError('This invite is no longer valid', 400);
   }
 
+  // Remove older responded invites for same pair if an old compound index exists
+  await CommunityInvite.deleteMany({
+    communityId: invite.communityId,
+    invitedUser: invite.invitedUser,
+    _id: { $ne: invite._id },
+    status: 'accepted',
+  });
+
   invite.status      = 'accepted';
   invite.respondedAt = new Date();
   await invite.save();
 
-  // Add user to community
-  await Community.findByIdAndUpdate(invite.communityId, {
-    $addToSet: { members: userId },
-    $inc:      { memberCount: 1 },
-  });
+  // Add user to community and only increment memberCount if not already a member
+  const community = await Community.findById(invite.communityId);
+  if (community && !community.members.some((m) => String(m) === String(userId))) {
+    community.members.push(userId);
+    community.memberCount = community.members.length;
+    await community.save();
+  }
 
   return { message: 'Invite accepted successfully' };
 };
@@ -76,6 +86,13 @@ const rejectInvite = async (inviteId, userId) => {
   if (invite.status !== 'pending') {
     throw createError('This invite is no longer valid', 400);
   }
+
+  await CommunityInvite.deleteMany({
+    communityId: invite.communityId,
+    invitedUser: invite.invitedUser,
+    _id: { $ne: invite._id },
+    status: 'rejected',
+  });
 
   invite.status      = 'rejected';
   invite.respondedAt = new Date();

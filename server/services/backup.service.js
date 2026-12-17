@@ -212,15 +212,31 @@ const cleanupOldBackups = (keepDays = 30) => {
  */
 const restoreFromBackup = async (backupFile) => {
   return new Promise((resolve, reject) => {
-    if (!fs.existsSync(backupFile)) {
+    if (!backupFile || typeof backupFile !== 'string') {
+      return reject(createError('Backup file path is required', 400));
+    }
+
+    const safeBaseDir = path.resolve(BACKUP_DIR);
+    const resolvedFile = path.isAbsolute(backupFile)
+      ? path.resolve(backupFile)
+      : path.resolve(safeBaseDir, backupFile);
+
+    if (
+      resolvedFile !== safeBaseDir &&
+      !resolvedFile.startsWith(safeBaseDir + path.sep)
+    ) {
+      return reject(createError('Invalid backup file path outside backup directory', 403));
+    }
+
+    if (!fs.existsSync(resolvedFile)) {
       return reject(createError('Backup file not found', 404));
     }
 
-    logger.info(`Starting restore from ${backupFile}`);
+    logger.info(`Starting restore from ${resolvedFile}`);
 
     const mongorestore = spawn('mongorestore', [
       '--archive',
-      backupFile,
+      resolvedFile,
       '--drop',
       '--uri',
       process.env.MONGO_URI,
@@ -231,7 +247,7 @@ const restoreFromBackup = async (backupFile) => {
         logger.info(`✓ Restore completed successfully`);
         resolve({
           status: 'completed',
-          backupFile,
+          backupFile: path.basename(resolvedFile),
           timestamp: new Date(),
         });
       } else {

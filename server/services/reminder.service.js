@@ -33,7 +33,11 @@ const createReminder = async (sessionId, userId, body) => {
     }
     remindAt = new Date(session.startTime.getTime() - customMinutes * 60 * 1000);
   } else {
-    remindAt = new Date(session.startTime.getTime() - OFFSETS[reminderType]);
+    const offset = OFFSETS[reminderType];
+    if (!offset) {
+      throw createError('Invalid reminderType. Must be 24h, 1h, 15min, or custom', 400);
+    }
+    remindAt = new Date(session.startTime.getTime() - offset);
   }
 
   if (remindAt < new Date()) {

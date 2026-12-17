@@ -11,11 +11,7 @@ export const ActivityLogsSection = () => {
     dispatch(fetchActivityLogsThunk());
   }, [dispatch]);
 
-  const sampleLogs = logs.length > 0 ? logs : [
-    { _id: '1', action: 'UPDATED_ACCOUNT_SETTINGS', module: 'SETTINGS', details: 'Updated profile bio & location', createdAt: new Date().toISOString() },
-    { _id: '2', action: 'SUBMITTED_QUIZ', module: 'TESTS', details: 'Passed React Advanced Assessment (94%)', createdAt: new Date(Date.now() - 86400000).toISOString() },
-    { _id: '3', action: 'CREATED_SANDBOX', module: 'SANDBOX', details: 'Launched Node.js microservice environment', createdAt: new Date(Date.now() - 172800000).toISOString() },
-  ];
+  const logRows = Array.isArray(logs) ? logs : [];
 
   return (
     <div className="flex flex-col gap-6 animate-fade-in">
@@ -37,14 +33,22 @@ export const ActivityLogsSection = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200 dark:divide-slate-800/60 text-slate-700 dark:text-slate-300">
-            {sampleLogs.map((l) => (
-              <tr key={l._id} className="hover:bg-slate-100 dark:hover:bg-slate-800/40 transition-all">
-                <td className="p-4 font-bold font-mono text-slate-900 dark:text-white">{l.action}</td>
-                <td className="p-4 uppercase text-[10px] text-emerald-500 font-bold">{l.module}</td>
-                <td className="p-4">{l.details}</td>
-                <td className="p-4 text-slate-500 font-mono">{new Date(l.createdAt).toLocaleString()}</td>
+            {logRows.length === 0 ? (
+              <tr>
+                <td colSpan={4} className="p-6 text-center text-slate-500">
+                  No activity logs recorded yet.
+                </td>
               </tr>
-            ))}
+            ) : (
+              logRows.map((l) => (
+                <tr key={l._id} className="hover:bg-slate-100 dark:hover:bg-slate-800/40 transition-all">
+                  <td className="p-4 font-bold font-mono text-slate-900 dark:text-white">{l.action}</td>
+                  <td className="p-4 uppercase text-[10px] text-emerald-500 font-bold">{l.module}</td>
+                  <td className="p-4">{l.details || l.metadata?.details || '—'}</td>
+                  <td className="p-4 text-slate-500 font-mono">{new Date(l.createdAt).toLocaleString()}</td>
+                </tr>
+              ))
+            )}
           </tbody>
         </table>
       </div>

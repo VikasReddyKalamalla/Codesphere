@@ -4,20 +4,33 @@ import { Input } from '@components/common/Input.jsx';
 import { TextArea } from '@components/common/TextArea.jsx';
 import { Button } from '@components/common/Button.jsx';
 import toast from 'react-hot-toast';
+import { submitInstructorApplicationAPI } from '../services/instructorAPI.js';
 
 export const InstructorApply = () => {
   const navigate = useNavigate();
-  const [form, setForm] = useState({ experience: '', topic: '' });
+  const [form, setForm] = useState({ experience: '', topic: '', yearsOfExperience: 2 });
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (form.experience.trim().length < 100) {
+      toast.error('Please enter at least 100 characters describing your coaching experience.');
+      return;
+    }
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      toast.success('Instructor application received!');
+    try {
+      await submitInstructorApplicationAPI({
+        expertiseArea: form.topic.trim(),
+        professionalBio: form.experience.trim(),
+        yearsOfExperience: Number(form.yearsOfExperience) || 0,
+      });
+      toast.success('Instructor application submitted!');
       navigate('/dashboard');
-    }, 1500);
+    } catch (err) {
+      toast.error(err?.message || 'Failed to submit instructor application');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -35,11 +48,21 @@ export const InstructorApply = () => {
             onChange={(e) => setForm({ ...form, topic: e.target.value })}
             required
           />
+          <Input
+            label="Years of Experience"
+            type="number"
+            min="0"
+            max="50"
+            value={form.yearsOfExperience}
+            onChange={(e) => setForm({ ...form, yearsOfExperience: e.target.value })}
+            required
+          />
           <TextArea
-            label="Brief description of coaching experience"
+            label="Brief description of coaching experience (min 100 chars)"
             placeholder="Tell us about courses you taught or industry experience..."
             value={form.experience}
             onChange={(e) => setForm({ ...form, experience: e.target.value })}
+            minLength={100}
             required
           />
           <Button type="submit" variant="primary" className="w-full mt-2" isLoading={loading}>

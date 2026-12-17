@@ -25,7 +25,6 @@ router.get   ('/my/bookmarks',  protect, getUserBookmarks);
 router.get   ('/my/attempts',   protect, require('../controllers/testAttempt.controller').getMyAttempts);
 router.get   ('/slug/:slug',    getTestBySlug);
 router.get   ('/:id',           getTestById);
-router.post  ('/:id/submit',    protect, submitTestAttempt);
 router.post  ('/:id/certificate', protect, generateAssessmentCertificate);
 router.post  ('/',              protect, restrictTo('instructor', 'admin'), createTest);
 router.put   ('/:id',           protect, updateTest);

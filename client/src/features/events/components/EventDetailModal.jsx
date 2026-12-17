@@ -36,7 +36,28 @@ export const EventDetailModal = ({ event, onClose, isRegistered, isBookmarked, o
   };
 
   const handleDownloadBrochure = () => {
-    toast.success(`Downloading brochure for ${event.title}...`);
+    const brochureUrl = event?.brochureUrl || event?.externalUrl || event?.websiteUrl;
+    if (brochureUrl) {
+      const link = document.createElement('a');
+      link.href = brochureUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.download = `${(event.title || 'event').replace(/\s+/g, '_')}_brochure`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      toast.success(`Downloading brochure for ${event.title}...`);
+    } else {
+      const summaryText = `${event.title}\n\n${event.description || ''}\nVenue: ${event.venue || event.city || 'Online'}\nDates: ${event.startDate || ''} - ${event.endDate || ''}`;
+      const blob = new Blob([summaryText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${(event.title || 'event').replace(/\s+/g, '_')}_brochure.txt`;
+      link.click();
+      URL.revokeObjectURL(url);
+      toast.success(`Downloaded overview brochure for ${event.title}`);
+    }
   };
 
   const handleExportICS = () => {

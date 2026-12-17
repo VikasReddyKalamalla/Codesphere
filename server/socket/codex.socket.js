@@ -9,6 +9,20 @@ const WorkspaceActivity = require('../models/WorkspaceActivity');
 const socketService = require('../services/socket.service');
 const presenceService = require('../services/presence.service');
 const activityService = require('../services/workspaceActivity.service');
+const { assertWorkspaceMember } = require('../utils/workspaceAccess');
+
+const resolveSafeSocketFilePath = (workspaceId, filePath) => {
+  const diskRoot = path.resolve(__dirname, '../uploads/workspaces', String(workspaceId));
+  const cleanRel = String(filePath || '').replace(/^[/\\]+/, '');
+  if (!cleanRel || cleanRel.split(/[/\\]/).includes('..')) {
+    throw new Error('Invalid file path');
+  }
+  const absolutePath = path.resolve(diskRoot, cleanRel);
+  if (absolutePath !== diskRoot && !absolutePath.startsWith(diskRoot + path.sep)) {
+    throw new Error('Path traversal denied');
+  }
+  return { diskRoot, absolutePath };
+};
 
 // Maps socket.id -> Map(tabId -> childProcess)
 const activeTerminals = new Map();
@@ -19,6 +33,7 @@ const handleCodex = (socket, io) => {
   // ─── JOIN WORKSPACE ────────────────────────────────────────────────────────
   socket.on('join_workspace', async ({ workspaceId }) => {
     try {
+      await assertWorkspaceMember(workspaceId, user._id, { allowPublicRead: true });
       const roomKey = `workspace:${workspaceId}`;
       socket.join(roomKey);
       
@@ -157,6 +172,13 @@ const handleCodex = (socket, io) => {
   socket.on('file_save', async ({ workspaceId, filePath, content }) => {
     const roomKey = `workspace:${workspaceId}`;
     try {
+      const member = await assertWorkspaceMember(workspaceId, user._id);
+      if (member.role === 'viewer') {
+        throw new Error('Viewers cannot modify files');
+      }
+
+      const { absolutePath } = resolveSafeSocketFilePath(workspaceId, filePath);
+
       // 1. Sync in database
       await WorkspaceFile.findOneAndUpdate(
         { workspaceId, path: filePath },
@@ -165,9 +187,6 @@ const handleCodex = (socket, io) => {
       );
 
       // 2. Sync to disk physical directory
-      const diskRoot = path.join(__dirname, '../uploads/workspaces', workspaceId.toString());
-      const absolutePath = path.join(diskRoot, filePath);
-      
       fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
       fs.writeFileSync(absolutePath, content, 'utf8');
 
@@ -191,8 +210,13 @@ const handleCodex = (socket, io) => {
   });
 
   // ─── INTERACTIVE INTEGRATED TERMINAL ───────────────────────────────────────
-  socket.on('terminal_input', ({ workspaceId, tabId, input }) => {
+  socket.on('terminal_input', async ({ workspaceId, tabId, input }) => {
     try {
+      const member = await assertWorkspaceMember(workspaceId, user._id);
+      if (member.role === 'viewer') {
+        socket.emit('workspace_error', { message: 'Viewers cannot use terminal' });
+        return;
+      }
       let userTerms = activeTerminals.get(socket.id);
       if (!userTerms) {
         userTerms = new Map();
@@ -261,6 +285,7 @@ const handleCodex = (socket, io) => {
   // ─── CHAT MESSAGES ─────────────────────────────────────────────────────────
   socket.on('chat_message', async ({ workspaceId, content, type = 'text', fileUrl = '', fileName = '' }) => {
     try {
+      await assertWorkspaceMember(workspaceId, user._id);
       const roomKey = `workspace:${workspaceId}`;
       const message = await WorkspaceChat.create({
         workspaceId,

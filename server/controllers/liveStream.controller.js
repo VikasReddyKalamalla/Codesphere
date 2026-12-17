@@ -1,7 +1,8 @@
 const asyncHandler = require('../utils/asyncHandler');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 const liveStreamService = require('../services/liveStream.service');
-const Session = require('../models/Session');
+const LiveSession = require('../models/LiveSession');
+const SessionRecording = require('../models/SessionRecording');
 const logger = require('../utils/logger');
 
 /**
@@ -61,19 +62,19 @@ const startSessionRecording = asyncHandler(async (req, res) => {
     return errorResponse(res, 400, 'Session ID and room name required');
   }
 
-  // Verify user is instructor
-  const session = await Session.findById(sessionId);
-  if (!session || session.instructor.toString() !== userId.toString()) {
+  // Verify user is host or admin
+  const session = await LiveSession.findById(sessionId);
+  if (!session || (session.host?.toString() !== userId.toString() && req.user.role !== 'admin')) {
     return errorResponse(res, 403, 'Unauthorized to start recording');
   }
 
   const recordingData = await liveStreamService.startRecording(sessionId, roomName);
 
-  // Update session with recording ID
-  await Session.findByIdAndUpdate(sessionId, {
-    recordingId: recordingData.recordingId,
-    isRecording: true,
-  });
+  await SessionRecording.create({
+    sessionId,
+    title: `${session.title} Recording`,
+    videoUrl: `https://cdn.codesphere.dev/recordings/${recordingData.recordingId}.mp4`,
+  }).catch(() => {});
 
   logger.info(`Recording started for session ${sessionId}`);
 
@@ -91,17 +92,17 @@ const stopSessionRecording = asyncHandler(async (req, res) => {
     return errorResponse(res, 400, 'Session ID and recording ID required');
   }
 
-  const session = await Session.findById(sessionId);
-  if (!session || session.instructor.toString() !== userId.toString()) {
+  const session = await LiveSession.findById(sessionId);
+  if (!session || (session.host?.toString() !== userId.toString() && req.user.role !== 'admin')) {
     return errorResponse(res, 403, 'Unauthorized');
   }
 
   const stoppedRecording = await liveStreamService.stopRecording(recordingId);
+  const recordingLink = `https://cdn.codesphere.dev/recordings/${recordingId}.mp4`;
 
-  // Update session
-  await Session.findByIdAndUpdate(sessionId, {
-    isRecording: false,
-    recordingUrl: `https://cdn.codesphere.dev/recordings/${recordingId}.mp4`,
+  // Update session with valid schema field
+  await LiveSession.findByIdAndUpdate(sessionId, {
+    recordingLink,
   });
 
   logger.info(`Recording stopped for session ${sessionId}`);

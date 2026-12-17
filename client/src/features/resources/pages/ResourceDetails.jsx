@@ -12,7 +12,8 @@ import apiClient from '@services/axios.js';
 import { socket } from '../../../socket/socket.js';
 
 import {
-  fetchResourceByIdThunk
+  fetchResourceByIdThunk,
+  toggleResourceBookmarkThunk
 } from '../redux/resourceThunk.js';
 
 import {
@@ -254,7 +255,7 @@ export const ResourceDetails = () => {
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <button
-              onClick={() => dispatch(toggleBookmark(id || resource._id))}
+              onClick={() => dispatch(toggleResourceBookmarkThunk(id || resource._id)).catch((err) => toast.error(err?.message || 'Failed to update bookmark'))}
               className={`p-3 rounded-2xl border transition-all cursor-pointer backdrop-blur-md ${
                 isBookmarked
                   ? 'bg-[#04AA6D] border-emerald-500 text-white shadow-lg shadow-emerald-500/30'

@@ -158,22 +158,21 @@ export const InstructorRequests = () => {
     setProcessingId(appId);
     try {
       await approveInstructorApplicationAPI(appId, adminRemarks);
-    } catch {
-      // Backend simulation update
+      setApplications((prev) =>
+        prev.map((a) =>
+          a._id === appId
+            ? { ...a, status: 'Approved', adminRemarks: adminRemarks || 'Approved by System Admin' }
+            : a
+        )
+      );
+      toast.success(`Application Approved! ${applicantName} is now an Official Instructor.`);
+      if (selectedApp?._id === appId) setSelectedApp(null);
+      setAdminRemarks('');
+    } catch (err) {
+      toast.error(err?.message || `Failed to approve application for ${applicantName}`);
+    } finally {
+      setProcessingId(null);
     }
-
-    setApplications((prev) =>
-      prev.map((a) =>
-        a._id === appId
-          ? { ...a, status: 'Approved', adminRemarks: adminRemarks || 'Approved by System Admin' }
-          : a
-      )
-    );
-
-    toast.success(`Application Approved! ${applicantName} is now an Official Instructor.`);
-    setProcessingId(null);
-    if (selectedApp?._id === appId) setSelectedApp(null);
-    setAdminRemarks('');
   };
 
   // Reject Application Handler
@@ -184,22 +183,21 @@ export const InstructorRequests = () => {
     setProcessingId(appId);
     try {
       await rejectInstructorApplicationAPI(appId, adminRemarks);
-    } catch {
-      // Backend simulation update
+      setApplications((prev) =>
+        prev.map((a) =>
+          a._id === appId
+            ? { ...a, status: 'Rejected', adminRemarks: adminRemarks || 'Application does not meet current criteria' }
+            : a
+        )
+      );
+      toast.success(`Application Rejected for ${applicantName}.`);
+      if (selectedApp?._id === appId) setSelectedApp(null);
+      setAdminRemarks('');
+    } catch (err) {
+      toast.error(err?.message || `Failed to reject application for ${applicantName}`);
+    } finally {
+      setProcessingId(null);
     }
-
-    setApplications((prev) =>
-      prev.map((a) =>
-        a._id === appId
-          ? { ...a, status: 'Rejected', adminRemarks: adminRemarks || 'Application does not meet current criteria' }
-          : a
-      )
-    );
-
-    toast.error(`Application Rejected for ${applicantName}.`);
-    setProcessingId(null);
-    if (selectedApp?._id === appId) setSelectedApp(null);
-    setAdminRemarks('');
   };
 
   return (

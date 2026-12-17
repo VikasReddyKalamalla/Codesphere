@@ -41,15 +41,27 @@ const getUserBookmarks = async (userId, { page = 1, limit = 12 }) => {
   const total = await Bookmark.countDocuments({ userId });
   const { skip, ...meta } = getPagination(page, limit, total);
 
-  const bookmarks = await Bookmark.find({ userId })
-    .populate({
-      path:   'resourceId',
-      select: 'title description thumbnail category resourceType averageRating views downloadsCount',
-      populate: { path: 'category', select: 'name icon' },
-    })
-    .sort({ createdAt: -1 })
-    .skip(skip)
-    .limit(meta.limit);
+  let bookmarks;
+  try {
+    bookmarks = await Bookmark.find({ userId })
+      .populate({
+        path:   'resourceId',
+        select: 'title description thumbnail category resourceType averageRating views downloadsCount',
+        populate: { path: 'category', select: 'name icon' },
+      })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(meta.limit);
+  } catch {
+    bookmarks = await Bookmark.find({ userId })
+      .populate({
+        path:   'resourceId',
+        select: 'title description thumbnail category resourceType averageRating views downloadsCount',
+      })
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(meta.limit);
+  }
 
   const resources = bookmarks
     .filter((b) => b.resourceId)

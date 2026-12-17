@@ -312,33 +312,38 @@ export const Users = () => {
 
   // Single User Actions
   const handleUserAction = async (action, data = {}) => {
-    if (!activeUser) return;
+    const targetUserId = activeUser?.user?._id || activeUser?._id;
+    if (!targetUserId) return;
     const loader = toast.loading('Executing admin action...');
     try {
       let res;
       if (action === 'suspend') {
-        res = await apiClient.put(`/admin/users/${activeUser._id}/suspend`, { reason: data.reason });
+        res = await apiClient.put(`/admin/users/${targetUserId}/suspend`, { reason: data.reason });
       } else if (action === 'activate') {
-        res = await apiClient.put(`/admin/users/${activeUser._id}/activate`);
+        res = await apiClient.put(`/admin/users/${targetUserId}/activate`);
       } else if (action === 'role') {
-        res = await apiClient.put(`/admin/users/${activeUser._id}/role`, { role: data.role });
+        res = await apiClient.put(`/admin/users/${targetUserId}/role`, { role: data.role });
       } else if (action === 'resetPassword') {
-        res = await apiClient.post(`/admin/users/${activeUser._id}/reset-password`);
+        res = await apiClient.post(`/admin/users/${targetUserId}/reset-password`);
         alert(`Password reset successful!\nTemporary Password: ${res.data.data.tempPassword}\n\nShare this temporary credential securely with the user.`);
       } else if (action === 'notify') {
-        res = await apiClient.post(`/admin/users/${activeUser._id}/notify`, { title: data.title, message: data.message });
+        res = await apiClient.post(`/admin/users/${targetUserId}/notify`, { title: data.title, message: data.message });
       } else if (action === 'email') {
-        res = await apiClient.post(`/admin/users/${activeUser._id}/email`, { subject: data.subject, body: data.body });
+        res = await apiClient.post(`/admin/users/${targetUserId}/email`, { subject: data.subject, body: data.body });
       } else if (action === 'delete') {
-        res = await apiClient.delete(`/admin/users/${activeUser._id}`, { params: { hard: data.hard } });
+        res = await apiClient.delete(`/admin/users/${targetUserId}`, { params: { hard: data.hard } });
+        toast.success(res?.data?.message || 'User removed successfully', { id: loader });
         setActionDrawerOpen(false);
+        setActiveUser(null);
+        fetchData(true);
+        return;
       }
 
       toast.success(res?.data?.message || 'Action executed successfully', { id: loader });
       fetchData(true);
       
       // Update activeUser view
-      const updatedUserRes = await apiClient.get(`/admin/users/${activeUser._id}`);
+      const updatedUserRes = await apiClient.get(`/admin/users/${targetUserId}`);
       setActiveUser(updatedUserRes.data.data);
     } catch (err) {
       toast.error(err.message || 'Action failed', { id: loader });

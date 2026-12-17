@@ -12,7 +12,8 @@ const createError = (message, statusCode) => {
 };
 
 // ─── INVITE MEMBER ────────────────────────────────────────────────────────────
-const inviteMember = async (workspaceId, invitedUserId, inviterId, role = 'member', invitedEmail = null) => {
+const inviteMember = async (workspaceId, invitedUserId, inviterId, role = 'editor', invitedEmail = null) => {
+  const normalizedRole = role === 'member' ? 'editor' : role;
   let userId = invitedUserId;
   if (!userId && invitedEmail) {
     const user = await User.findOne({ email: invitedEmail });
@@ -43,7 +44,7 @@ const inviteMember = async (workspaceId, invitedUserId, inviterId, role = 'membe
     workspaceId,
     invitedUserId: userId,
     invitedBy: inviterId,
-    role,
+    role: normalizedRole,
   });
 
   return invite;

@@ -6,6 +6,7 @@ export const ReportModal = ({ isOpen, onClose, onSave, report = null, mode = 'vi
   const [formData, setFormData] = useState({
     targetType: 'post',
     targetModel: 'Post',
+    targetId: '',
     targetSummary: '',
     reason: 'spam',
     priority: 'medium',
@@ -20,6 +21,7 @@ export const ReportModal = ({ isOpen, onClose, onSave, report = null, mode = 'vi
       setFormData({
         targetType: report.targetType || 'post',
         targetModel: report.targetModel || 'Post',
+        targetId: report.targetId || '',
         targetSummary: report.targetSummary || '',
         reason: report.reason || 'spam',
         priority: report.priority || 'medium',
@@ -32,6 +34,7 @@ export const ReportModal = ({ isOpen, onClose, onSave, report = null, mode = 'vi
       setFormData({
         targetType: 'post',
         targetModel: 'Post',
+        targetId: '',
         targetSummary: '',
         reason: 'spam',
         priority: 'medium',
@@ -77,16 +80,28 @@ export const ReportModal = ({ isOpen, onClose, onSave, report = null, mode = 'vi
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           {mode === 'create' ? (
             <>
-              <div>
-                <label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Target Summary / Headline</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Spam links in discussion thread #42"
-                  value={formData.targetSummary}
-                  onChange={(e) => setFormData({ ...formData, targetSummary: e.target.value })}
-                  className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Target Summary / Headline</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Spam links in discussion thread #42"
+                    value={formData.targetSummary}
+                    onChange={(e) => setFormData({ ...formData, targetSummary: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] uppercase font-bold text-slate-400 mb-1 block">Target ID (Optional ObjectId)</label>
+                  <input
+                    type="text"
+                    placeholder="Auto-generated if omitted"
+                    value={formData.targetId}
+                    onChange={(e) => setFormData({ ...formData, targetId: e.target.value })}
+                    className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:bg-white focus:outline-none"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-3">

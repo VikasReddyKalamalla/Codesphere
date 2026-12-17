@@ -43,6 +43,8 @@ export const CreateCommunity = () => {
     dispatch(createCommunityThunk(payload, (newId) => {
       setLoading(false);
       navigate(`/community/${newId}`);
+    }, () => {
+      setLoading(false);
     }));
   };
 

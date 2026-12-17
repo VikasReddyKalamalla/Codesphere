@@ -20,7 +20,9 @@ import {
   fetchResourcesThunk,
   fetchFeaturedResourcesThunk,
   fetchTrendingResourcesThunk,
-  createResourceThunk
+  createResourceThunk,
+  fetchResourceBookmarksThunk,
+  toggleResourceBookmarkThunk
 } from '../redux/resourceThunk.js';
 
 import {
@@ -74,6 +76,7 @@ export const Resources = () => {
     dispatch(fetchResourcesThunk());
     dispatch(fetchFeaturedResourcesThunk());
     dispatch(fetchTrendingResourcesThunk());
+    dispatch(fetchResourceBookmarksThunk());
 
     const handleResourceChanged = (evt) => {
       const entity = evt?.entity;
@@ -114,12 +117,16 @@ export const Resources = () => {
     navigate(`/resources/${resource._id || resource.id}`);
   };
 
-  const handleBookmark = (resource) => {
-    dispatch(toggleBookmark(resource._id || resource.id));
+  const handleBookmark = async (resource) => {
+    try {
+      await dispatch(toggleResourceBookmarkThunk(resource._id || resource.id));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update bookmark');
+    }
   };
 
-  const handleCreateSubmit = (newResourceData) => {
-    dispatch(createResourceThunk(newResourceData));
+  const handleCreateSubmit = async (newResourceData) => {
+    await dispatch(createResourceThunk(newResourceData));
   };
 
   const handleDownload = async (res) => {

@@ -145,19 +145,22 @@ const createSubscription = async (userId, body) => {
 
   let discountAmount = 0;
 
-  // Apply coupon if provided
+  // Apply coupon if provided (using shared couponService validation)
   if (couponCode) {
+    const couponService = require('./coupon.service');
     const Coupon = require('../models/Coupon');
-    const coupon = await Coupon.findOne({ code: couponCode.toUpperCase(), isActive: true });
-    if (coupon && new Date() <= new Date(coupon.validUntil)) {
-      if (coupon.discountType === 'percentage') {
-        discountAmount = (price * coupon.discountValue) / 100;
-      } else {
-        discountAmount = coupon.discountValue;
-      }
-      coupon.usedCount += 1;
-      await coupon.save();
-    }
+    const user = await User.findById(userId).select('role').lean();
+    const validation = await couponService.validateCoupon(
+      couponCode,
+      price,
+      planName,
+      user?.role === 'student'
+    );
+    discountAmount = validation.discountAmount || 0;
+    await Coupon.findOneAndUpdate(
+      { code: couponCode.toUpperCase() },
+      { $inc: { usedCount: 1 } }
+    );
   }
 
   const finalAmount = Math.max(0, price - discountAmount);
@@ -202,7 +205,7 @@ const pauseSubscription = async (userId) => {
   subscription.pausedAt = new Date();
   await subscription.save();
 
-  return subscription;
+  return subscription.populate('planId');
 };
 
 // ─── RESUME SUBSCRIPTION ──────────────────────────────────────────────────────
@@ -214,7 +217,7 @@ const resumeSubscription = async (userId) => {
   subscription.pausedAt = null;
   await subscription.save();
 
-  return subscription;
+  return subscription.populate('planId');
 };
 
 // ─── CANCEL SUBSCRIPTION ──────────────────────────────────────────────────────

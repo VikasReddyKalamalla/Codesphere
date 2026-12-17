@@ -1,24 +1,32 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Video, Plus, RefreshCw, Calendar, Users, Play } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { BackButton } from '@components/common/BackButton.jsx';
 import apiClient from '@services/axios.js';
 
 export const InstructorSessions = () => {
-  const [sessions, setSessions] = useState([
-    { id: 's1', title: 'React Performance Workshop', active: '18 students connected', start: 'Today 14:00 UTC', status: 'Live' },
-    { id: 's2', title: 'Python Data Science Masterclass', active: '24 students scheduled', start: 'Tomorrow 10:00 UTC', status: 'Upcoming' }
-  ]);
+  const navigate = useNavigate();
+  const [sessions, setSessions] = useState([]);
   const [loading, setLoading] = useState(false);
 
   const fetchSessions = async () => {
     setLoading(true);
     try {
-      const res = await apiClient.get('/instructor/sessions');
-      const list = Array.isArray(res.data?.data) ? res.data.data : (res.data?.sessions || []);
-      if (list.length > 0) setSessions(list);
-    } catch {
-      // Keep state clean
+      const res = await apiClient.get('/sessions');
+      const payload = res.data?.data;
+      const list = Array.isArray(payload) ? payload : (payload?.sessions || res.data?.sessions || []);
+      setSessions(
+        list.map((s) => ({
+          id: s._id || s.id,
+          title: s.title,
+          active: `${s.registeredCount ?? s.attendeesCount ?? 0} students registered`,
+          start: s.scheduledAt || s.startTime ? new Date(s.scheduledAt || s.startTime).toLocaleString() : 'Scheduled',
+          status: s.status || 'Scheduled',
+        }))
+      );
+    } catch (err) {
+      toast.error(err?.message || 'Failed to load sessions');
     } finally {
       setLoading(false);
     }
@@ -55,7 +63,7 @@ export const InstructorSessions = () => {
             Refresh
           </button>
           <button 
-            onClick={() => toast.success('Session creation modal opened')}
+            onClick={() => navigate('/sessions/create')}
             className="flex items-center gap-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold px-5 py-2.5 rounded-xl shadow-md transition-all cursor-pointer"
           >
             <Plus size={16} />
@@ -80,7 +88,7 @@ export const InstructorSessions = () => {
               </div>
             </div>
             <button 
-              onClick={() => toast.success(`Launching WebRTC stream for ${item.title}`)}
+              onClick={() => navigate(`/sessions/${item.id}/live`)}
               className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl font-mono transition-colors flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
               <Play className="w-3.5 h-3.5" /> Start Session

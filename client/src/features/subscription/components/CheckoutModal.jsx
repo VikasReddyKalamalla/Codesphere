@@ -1,15 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { X, CreditCard, ShieldCheck, CheckCircle2, QrCode, Tag, ArrowRight, Loader2 } from 'lucide-react';
 import {
   setCheckoutModalOpen,
   subscribeToPlanThunk,
+  loadSubscriptionDashboardThunk,
   selectCheckoutModalOpen,
   selectSelectedPlanForCheckout,
   selectSelectedBillingCycle,
   selectCurrency,
 } from '../redux';
-import { validateCouponAPI } from '../services/subscriptionAPI';
+import {
+  validateCouponAPI,
+  createStripeCheckoutSessionAPI,
+  createRazorpayOrderAPI,
+  verifyRazorpayPaymentAPI,
+} from '../services/subscriptionAPI';
 
 export const CheckoutModal = () => {
   const dispatch = useDispatch();
@@ -24,6 +30,16 @@ export const CheckoutModal = () => {
   const [couponMsg, setCouponMsg] = useState('');
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setCouponCode('');
+      setAppliedDiscount(0);
+      setCouponMsg('');
+      setLoading(false);
+      setSuccess(false);
+    }
+  }, [isOpen, plan?._id, plan?.name]);
 
   if (!isOpen || !plan) return null;
 
@@ -51,21 +67,57 @@ export const CheckoutModal = () => {
   const handleCompletePayment = async () => {
     setLoading(true);
     try {
-      await dispatch(
-        subscribeToPlanThunk({
+      if (paymentMethod === 'stripe') {
+        const sessionRes = await createStripeCheckoutSessionAPI({
           planName: plan.name,
           billingCycle: cycle,
-          paymentMethod,
           couponCode,
-        })
-      );
+        });
+        if (sessionRes?.data?.provider === 'stripe' && sessionRes?.data?.checkoutUrl) {
+          window.location.href = sessionRes.data.checkoutUrl;
+          return;
+        }
+        await dispatch(
+          subscribeToPlanThunk({
+            planName: plan.name,
+            billingCycle: cycle,
+            paymentMethod,
+            couponCode,
+          })
+        );
+      } else if (paymentMethod === 'razorpay') {
+        const orderRes = await createRazorpayOrderAPI({
+          planName: plan.name,
+          billingCycle: cycle,
+          couponCode,
+        });
+        const orderData = orderRes?.data || {};
+        await verifyRazorpayPaymentAPI({
+          orderId: orderData.orderId,
+          paymentId: `pay_${Date.now()}`,
+          signature: 'dev_mock_signature',
+          planName: plan.name,
+          billingCycle: cycle,
+          couponCode,
+        });
+        await dispatch(loadSubscriptionDashboardThunk());
+      } else {
+        await dispatch(
+          subscribeToPlanThunk({
+            planName: plan.name,
+            billingCycle: cycle,
+            paymentMethod,
+            couponCode,
+          })
+        );
+      }
       setSuccess(true);
       setTimeout(() => {
         setSuccess(false);
         dispatch(setCheckoutModalOpen(false));
       }, 2000);
     } catch (err) {
-      alert('Payment processing failed. Please try again.');
+      alert(err?.response?.data?.message || err?.message || 'Payment processing failed. Please try again.');
     } finally {
       setLoading(false);
     }

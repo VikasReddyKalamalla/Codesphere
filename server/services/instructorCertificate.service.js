@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Instructor = require('../models/Instructor');
 const InstructorCertificate = require('../models/InstructorCertificate');
 const User = require('../models/User');
@@ -22,7 +23,12 @@ const getIssuedCertificates = async (userId, query = {}) => {
   const filter = { instructor: instructor._id };
   if (referenceType) filter.referenceType = referenceType;
   if (status) filter.status = status;
-  if (studentId) filter.student = studentId;
+  if (studentId) {
+    if (!mongoose.Types.ObjectId.isValid(studentId)) {
+      throw createError('Invalid student ID', 400);
+    }
+    filter.student = new mongoose.Types.ObjectId(studentId);
+  }
 
   const skip = (Number(page) - 1) * Number(limit);
 

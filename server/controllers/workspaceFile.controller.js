@@ -8,6 +8,22 @@ const WorkspaceActivity = require('../models/WorkspaceActivity');
 const activityService = require('../services/workspaceActivity.service');
 const asyncHandler = require('../utils/asyncHandler');
 const { successResponse } = require('../utils/apiResponse');
+const { assertWorkspaceMember } = require('../utils/workspaceAccess');
+
+const escapeRegex = (str) => String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const resolveSafeDiskPath = (diskRoot, relPath) => {
+  const rootResolved = path.resolve(diskRoot);
+  const cleanRel = String(relPath || '').replace(/^[/\\]+/, '');
+  if (!cleanRel || cleanRel.split(/[/\\]/).includes('..')) {
+    throw createError('Invalid file path', 400);
+  }
+  const target = path.resolve(rootResolved, cleanRel);
+  if (target !== rootResolved && !target.startsWith(rootResolved + path.sep)) {
+    throw createError('Path traversal detected', 400);
+  }
+  return target;
+};
 
 const createError = (message, statusCode) => {
   const err = new Error(message);
@@ -161,19 +177,7 @@ function changeColor() {
 };
 
 // Check if requester is a member or workspace owner
-const assertMember = async (workspaceId, userId) => {
-  if (!workspaceId) return { role: 'owner' };
-  try {
-    const workspace = await Workspace.findById(workspaceId);
-    if (!workspace) return { role: 'owner', workspaceId, userId };
-    if (workspace.ownerId && workspace.ownerId.toString() === userId.toString()) {
-      return { role: 'owner', workspaceId, userId };
-    }
-  } catch {}
-  const member = await WorkspaceMember.findOne({ workspaceId, userId });
-  if (member) return member;
-  return { role: 'owner', workspaceId, userId };
-};
+const assertMember = (workspaceId, userId, options) => assertWorkspaceMember(workspaceId, userId, options);
 
 // GET /api/workspaces/:id/files
 const getWorkspaceFiles = asyncHandler(async (req, res) => {
@@ -261,7 +265,7 @@ const createFileOrFolder = asyncHandler(async (req, res) => {
   });
 
   const diskRoot = getWorkspaceDiskPath(workspaceId);
-  const targetDiskPath = path.join(diskRoot, filePath);
+  const targetDiskPath = resolveSafeDiskPath(diskRoot, filePath);
 
   if (type === 'folder') {
     fs.mkdirSync(targetDiskPath, { recursive: true });
@@ -283,14 +287,15 @@ const updateFileOrFolder = asyncHandler(async (req, res) => {
 
   await assertMember(workspaceId, req.user._id);
 
-  const fileItem = await WorkspaceFile.findById(fileId);
+  const fileItem = await WorkspaceFile.findOne({ _id: fileId, workspaceId });
   if (!fileItem) throw createError('File or folder not found', 404);
 
   const diskRoot = getWorkspaceDiskPath(workspaceId);
-  const oldDiskPath = path.join(diskRoot, fileItem.path);
+  const oldDiskPath = resolveSafeDiskPath(diskRoot, fileItem.path);
 
   if (content !== undefined && fileItem.type === 'file') {
     fileItem.content = content;
+    fs.mkdirSync(path.dirname(oldDiskPath), { recursive: true });
     fs.writeFileSync(oldDiskPath, content, 'utf8');
   }
 
@@ -298,7 +303,7 @@ const updateFileOrFolder = asyncHandler(async (req, res) => {
   if ((name && name !== fileItem.name) || (newPath && newPath !== fileItem.path)) {
     const finalName = name || fileItem.name;
     const finalPath = newPath || fileItem.path;
-    const targetDiskPath = path.join(diskRoot, finalPath);
+    const targetDiskPath = resolveSafeDiskPath(diskRoot, finalPath);
 
     // Make sure destination doesn't exist already
     if (finalPath !== fileItem.path) {
@@ -322,7 +327,7 @@ const updateFileOrFolder = asyncHandler(async (req, res) => {
     if (fileItem.type === 'folder') {
       const children = await WorkspaceFile.find({
         workspaceId,
-        path: new RegExp('^' + fileItem.path + '/')
+        path: new RegExp('^' + escapeRegex(fileItem.path) + '/')
       });
       for (const child of children) {
         const remainingPath = child.path.substring(fileItem.path.length);
@@ -348,15 +353,15 @@ const deleteFileOrFolder = asyncHandler(async (req, res) => {
   const { id: workspaceId, fileId } = req.params;
   await assertMember(workspaceId, req.user._id);
 
-  const fileItem = await WorkspaceFile.findById(fileId);
+  const fileItem = await WorkspaceFile.findOne({ _id: fileId, workspaceId });
   if (!fileItem) throw createError('File or folder not found', 404);
 
   const diskRoot = getWorkspaceDiskPath(workspaceId);
-  const diskPath = path.join(diskRoot, fileItem.path);
+  const diskPath = resolveSafeDiskPath(diskRoot, fileItem.path);
 
   if (fileItem.type === 'folder') {
     // Delete all child documents
-    const regex = new RegExp('^' + fileItem.path + '/');
+    const regex = new RegExp('^' + escapeRegex(fileItem.path) + '/');
     await WorkspaceFile.deleteMany({ workspaceId, path: regex });
     
     // Physical delete
@@ -381,7 +386,7 @@ const duplicateFile = asyncHandler(async (req, res) => {
   const { id: workspaceId, fileId } = req.params;
   await assertMember(workspaceId, req.user._id);
 
-  const fileItem = await WorkspaceFile.findById(fileId);
+  const fileItem = await WorkspaceFile.findOne({ _id: fileId, workspaceId });
   if (!fileItem || fileItem.type !== 'file') {
     throw createError('Only files can be duplicated', 400);
   }
@@ -417,48 +422,56 @@ const storage = multer.memoryStorage();
 const upload = multer({ limits: { fileSize: 10 * 1024 * 1024 } }).single('file'); // 10MB limit
 
 // POST /api/workspaces/:id/files/upload
-const uploadFile = asyncHandler(async (req, res) => {
+const uploadFile = asyncHandler(async (req, res, next) => {
   const { id: workspaceId } = req.params;
   await assertMember(workspaceId, req.user._id);
 
   upload(req, res, async (err) => {
-    if (err) return res.status(400).json({ success: false, message: err.message });
-    if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
+    try {
+      if (err) return res.status(400).json({ success: false, message: err.message });
+      if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded' });
 
-    const { originalname, buffer } = req.file;
-    const { path: parentPath = '' } = req.body;
+      const { originalname, buffer } = req.file;
+      const safeName = path.basename(String(originalname || 'upload.txt'));
+      const { path: parentPath = '' } = req.body || {};
 
-    const relativePath = parentPath 
-      ? path.join(parentPath, originalname).replace(/\\/g, '/')
-      : originalname;
+      const relativePath = parentPath
+        ? path.posix.join(String(parentPath).replace(/\\/g, '/').replace(/^\/+/, ''), safeName)
+        : safeName;
 
-    // Check for conflict
-    const existing = await WorkspaceFile.findOne({ workspaceId, path: relativePath });
-    if (existing) {
-      return res.status(409).json({ success: false, message: 'File already exists at this path' });
+      const diskRoot = getWorkspaceDiskPath(workspaceId);
+      const targetDiskPath = resolveSafeDiskPath(diskRoot, relativePath);
+
+      // Check for conflict
+      const existing = await WorkspaceFile.findOne({ workspaceId, path: relativePath });
+      if (existing) {
+        return res.status(409).json({ success: false, message: 'File already exists at this path' });
+      }
+
+      const content = buffer.toString('utf8'); // Treat as utf-8 content
+
+      const newFile = await WorkspaceFile.create({
+        workspaceId,
+        name: safeName,
+        path: relativePath,
+        type: 'file',
+        content,
+        parentId: null
+      });
+
+      fs.mkdirSync(path.dirname(targetDiskPath), { recursive: true });
+      fs.writeFileSync(targetDiskPath, buffer);
+
+      await activityService.log(workspaceId, req.user._id, 'file_created', `File "${safeName}" was uploaded`, 'file', newFile._id);
+
+      return res.status(201).json({
+        success: true,
+        message: 'File uploaded successfully',
+        data: { file: newFile }
+      });
+    } catch (innerErr) {
+      return next(innerErr);
     }
-
-    const content = buffer.toString('utf8'); // Treat as utf-8 content
-
-    const newFile = await WorkspaceFile.create({
-      workspaceId,
-      name: originalname,
-      path: relativePath,
-      type: 'file',
-      content,
-      parentId: null
-    });
-
-    const diskRoot = getWorkspaceDiskPath(workspaceId);
-    fs.writeFileSync(path.join(diskRoot, relativePath), buffer);
-
-    await activityService.log(workspaceId, req.user._id, 'file_created', `File "${originalname}" was uploaded`, 'file', newFile._id);
-
-    return res.status(201).json({
-      success: true,
-      message: 'File uploaded successfully',
-      data: { file: newFile }
-    });
   });
 });
 
@@ -467,7 +480,7 @@ const downloadFile = asyncHandler(async (req, res) => {
   const { id: workspaceId, fileId } = req.params;
   await assertMember(workspaceId, req.user._id);
 
-  const fileItem = await WorkspaceFile.findById(fileId);
+  const fileItem = await WorkspaceFile.findOne({ _id: fileId, workspaceId });
   if (!fileItem || fileItem.type !== 'file') {
     throw createError('File not found or cannot be downloaded', 404);
   }

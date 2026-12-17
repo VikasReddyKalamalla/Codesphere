@@ -9,6 +9,8 @@ import {
   Mic, Monitor, AlertCircle, HelpCircle, CheckSquare, Sparkles
 } from 'lucide-react';
 import { fetchDashboardDataAPI } from '../services/dashboardAPI.js';
+import apiClient from '@services/apiClient.js';
+import toast from 'react-hot-toast';
 
 // SVG Circular Progress Gauge
 const CircularProgress = ({ percentage, color = '#04AA6D' }) => {
@@ -118,6 +120,30 @@ export const DashboardPage = () => {
     month: 'short',
     day: 'numeric'
   });
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await apiClient.put('/notifications/mark-all-read');
+      setDbData((prev) =>
+        prev
+          ? {
+              ...prev,
+              notifications: {
+                unreadCount: 0,
+                notifications: (prev.notifications?.notifications || []).map((n) => ({
+                  ...n,
+                  status: 'Read',
+                  read: true,
+                })),
+              },
+            }
+          : prev
+      );
+      toast.success('All notifications marked as read');
+    } catch (err) {
+      toast.error(err.message || 'Failed to mark notifications as read');
+    }
+  };
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-4 gap-6 w-full text-left bg-slate-50 dark:bg-slate-950 transition-colors duration-200 font-sans pb-12 select-none">
@@ -473,7 +499,7 @@ export const DashboardPage = () => {
           <div>
             <div className="flex items-center justify-between mb-4">
               <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 font-mono-origin">Notifications</p>
-              <button className="text-[9.5px] font-bold text-[#04AA6D] hover:underline font-mono-origin uppercase tracking-wider cursor-pointer">Mark all as read</button>
+              <button onClick={handleMarkAllNotificationsRead} className="text-[9.5px] font-bold text-[#04AA6D] hover:underline font-mono-origin uppercase tracking-wider cursor-pointer">Mark all as read</button>
             </div>
             <div className="flex flex-col gap-3.5">
               {dbData?.notifications?.notifications && dbData.notifications.notifications.length > 0 ? (

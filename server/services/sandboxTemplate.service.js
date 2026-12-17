@@ -42,8 +42,11 @@ const deleteTemplate = async (templateId, userId, userRole) => {
   if (!template) throw createError('Template not found', 404);
 
   const project = template.projectId;
-  if (project.instructor.toString() !== userId.toString() && userRole !== 'admin') {
+  if (project && project.instructor.toString() !== userId.toString() && userRole !== 'admin') {
     throw createError('Only the project instructor can delete templates', 403);
+  }
+  if (!project && userRole !== 'admin') {
+    throw createError('Only admins can delete orphaned templates', 403);
   }
 
   await template.deleteOne();

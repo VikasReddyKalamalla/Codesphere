@@ -29,7 +29,7 @@ const paymentSchema = new mongoose.Schema(
     currency:      { type: String, default: 'INR' },
     paymentMethod: {
       type:    String,
-      enum:    ['mock', 'upi', 'card', 'netbanking', 'wallet'],
+      enum:    ['mock', 'upi', 'card', 'netbanking', 'wallet', 'stripe', 'razorpay', 'paypal'],
       default: 'mock',
     },
 

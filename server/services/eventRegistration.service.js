@@ -31,13 +31,22 @@ const registerForEvent = async (eventId, userId) => {
   }
 
   if (existing && existing.status === 'cancelled') {
-    // Re-register
-    existing.status = 'registered';
+    // Enforce capacity before re-registering
+    let nextStatus = 'registered';
+    if (event.maxParticipants > 0 && event.registeredParticipants >= event.maxParticipants) {
+      if (!event.isWaitlistEnabled) {
+        throw createError('Event is full', 400);
+      }
+      nextStatus = 'waitlisted';
+    }
+    existing.status = nextStatus;
     existing.registeredAt = new Date();
     existing.cancelledAt = null;
     await existing.save();
 
-    await Event.findByIdAndUpdate(eventId, { $inc: { registeredParticipants: 1 } });
+    if (nextStatus === 'registered') {
+      await Event.findByIdAndUpdate(eventId, { $inc: { registeredParticipants: 1 } });
+    }
     return existing;
   }
 

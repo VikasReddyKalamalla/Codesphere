@@ -69,6 +69,11 @@ const resourceSlice = createSlice({
     setPriceFilter: (state, action) => {
       state.priceFilter = action.payload;
     },
+    setBookmarks: (state, action) => {
+      state.userBookmarks = Array.isArray(action.payload)
+        ? action.payload.map((b) => String(b._id || b.id || b))
+        : [];
+    },
     toggleBookmark: (state, action) => {
       const id = String(action.payload);
       if (state.userBookmarks.includes(id)) {
@@ -117,6 +122,7 @@ export const {
   setActiveDifficulty,
   setSearchQuery,
   setPriceFilter,
+  setBookmarks,
   toggleBookmark,
   addResourceItem,
   removeResourceItem,

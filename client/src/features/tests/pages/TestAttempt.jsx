@@ -151,19 +151,11 @@ export const TestAttempt = () => {
     }
   };
 
-  const handleSelectOption = async (optionIndex) => {
-    if (!questions || questions.length === 0) return;
-    const currentQ = questions[active];
-    const optionText = currentQ.options[optionIndex];
-
-    // Optimistically update locally
-    setAnswers((prev) => ({ ...prev, [currentQ._id]: optionText }));
-
+  const saveAnswerToBackend = async (questionId, selectedAnswer) => {
     try {
-      // Save live to backend
       await apiClient.post(`/tests/${testId}/answer`, {
-        questionId: currentQ._id,
-        selectedAnswer: optionText
+        questionId,
+        selectedAnswer,
       });
     } catch (err) {
       console.error('Failed to save answer:', err);
@@ -171,14 +163,35 @@ export const TestAttempt = () => {
     }
   };
 
+  const handleSelectOption = async (optionIndex) => {
+    if (!questions || questions.length === 0) return;
+    const currentQ = questions[active];
+    const optionText = currentQ.options[optionIndex];
+
+    // Optimistically update locally
+    setAnswers((prev) => ({ ...prev, [currentQ._id]: optionText }));
+    await saveAnswerToBackend(currentQ._id, optionText);
+  };
+
+  const handleTextAnswerChange = (val) => {
+    if (!questions || questions.length === 0) return;
+    const currentQ = questions[active];
+    setAnswers((prev) => ({ ...prev, [currentQ._id]: val }));
+  };
+
   const handleFinish = async () => {
     try {
       toast.loading('Submitting assessment...', { id: 'submit-toast' });
+      // Persist any non-MCQ answers currently in local state before final grading
+      const entries = Object.entries(answers).filter(([, val]) => val !== undefined && val !== '');
+      for (const [qId, val] of entries) {
+        await apiClient.post(`/tests/${testId}/answer`, { questionId: qId, selectedAnswer: String(val) }).catch(() => {});
+      }
       const submitRes = await apiClient.post(`/tests/${testId}/submit`);
       const result = submitRes.data?.data || submitRes.data || submitRes;
       dispatch(setLastAttemptResult(result));
       toast.success('Assessment submitted successfully!', { id: 'submit-toast' });
-      navigate(`/tests/${testId}/results/${result._id || result.id}`);
+      navigate(`/tests/${testId}/results/${result._id || result.id || result.attemptId}`);
     } catch (err) {
       console.error('Failed to submit test:', err);
       toast.error(err.message || 'Failed to submit test', { id: 'submit-toast' });
@@ -282,7 +295,7 @@ export const TestAttempt = () => {
         selectedOption={selectedOptionIndex !== -1 ? selectedOptionIndex : null}
         onSelectOption={handleSelectOption}
         textAnswer={selectedAnswerText}
-        onChangeTextAnswer={(val) => setAnswers(prev => ({ ...prev, [currentQ._id]: val }))}
+        onChangeTextAnswer={handleTextAnswerChange}
       />
 
       <div className="flex justify-between items-center gap-3 mt-4">

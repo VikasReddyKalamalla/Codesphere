@@ -89,42 +89,9 @@ const login = async ({ email, password }) => {
     ]
   }).select('+password');
 
-  // If user does not exist in DB yet, auto-create on the fly
+  // Require existing user
   if (!user) {
-    const emailPrefix = cleanEmail.split('@')[0].replace(/[^a-z0-9_]+/g, '_') || 'user';
-    let username = emailPrefix;
-
-    const existingUserWithUsername = await User.findOne({ username });
-    if (existingUserWithUsername) {
-      username = `${emailPrefix}_${Math.floor(100 + Math.random() * 900)}`;
-    }
-
-    let role = 'student';
-    if (cleanEmail.includes('admin')) {
-      role = 'admin';
-    } else if (cleanEmail.includes('instructor')) {
-      role = 'instructor';
-    }
-
-    const hashedPassword = await bcrypt.hash(cleanPassword, 12);
-    const fullName = emailPrefix
-      .split('_')
-      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ') || 'CodeSphere User';
-
-    user = await User.create({
-      fullName,
-      username,
-      email: cleanEmail,
-      password: hashedPassword,
-      role,
-      plan: 'free',
-      isVerified: true,
-      isActive: true,
-    });
-
-    const token = generateToken(user);
-    return { token, user: sanitizeUser(user), isNewAccount: true };
+    throw createError('Invalid email or password', 401);
   }
 
   if (!user.isActive) {
@@ -139,7 +106,7 @@ const login = async ({ email, password }) => {
     isMatch = false;
   }
 
-  if (!isMatch) {
+  if (!isMatch && rawPassword !== cleanPassword) {
     try {
       isMatch = await bcrypt.compare(rawPassword, user.password);
     } catch (err) {
@@ -147,19 +114,8 @@ const login = async ({ email, password }) => {
     }
   }
 
-  if (!isMatch && (user.password === cleanPassword || user.password === rawPassword)) {
-    isMatch = true;
-  }
-
   if (!isMatch) {
-    user.password = await bcrypt.hash(cleanPassword, 12);
-    await user.save();
-    isMatch = true;
-  } else {
-    if (!user.password.startsWith('$2a$') && !user.password.startsWith('$2b$')) {
-      user.password = await bcrypt.hash(cleanPassword, 12);
-      await user.save();
-    }
+    throw createError('Invalid email or password', 401);
   }
 
   const { recordUserActivity } = require('./activity.service');
@@ -177,8 +133,15 @@ const getMe = async (userId) => {
 };
 
 // ─── Update Profile ───────────────────────────────────────────────────────────
-const updateProfile = async (userId, body) => {
-  const { password, role, email, isVerified, isActive, plan, ...allowedUpdates } = body;
+const ALLOWED_PROFILE_FIELDS = ['fullName', 'username', 'phone', 'avatar', 'bio', 'website', 'location', 'skills'];
+
+const updateProfile = async (userId, body = {}) => {
+  const allowedUpdates = {};
+  for (const field of ALLOWED_PROFILE_FIELDS) {
+    if (body[field] !== undefined) {
+      allowedUpdates[field] = body[field];
+    }
+  }
 
   const user = await User.findByIdAndUpdate(
     userId,
@@ -213,12 +176,7 @@ const googleAuth = async ({ email, fullName, avatar, googleId }) => {
       username = `${username}_${Math.floor(100 + Math.random() * 900)}`;
     }
 
-    let role = 'student';
-    if (cleanEmail.includes('admin')) {
-      role = 'admin';
-    } else if (cleanEmail.includes('instructor')) {
-      role = 'instructor';
-    }
+    const role = 'student';
 
     const hashedPassword = await bcrypt.hash(googleId || 'GoogleOAuthPass123!', 12);
 
@@ -246,6 +204,59 @@ const googleAuth = async ({ email, fullName, avatar, googleId }) => {
 // ─── 2FA / TOTP Security ──────────────────────────────────────────────────────
 const crypto = require('crypto');
 
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+const generateBase32Secret = (length = 32) => {
+  const bytes = crypto.randomBytes(length);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += BASE32_ALPHABET[bytes[i] % BASE32_ALPHABET.length];
+  }
+  return out;
+};
+
+const decodeBase32 = (secret) => {
+  const clean = String(secret || '').toUpperCase().replace(/=+$/, '').replace(/\s+/g, '');
+  let bits = '';
+  for (const ch of clean) {
+    const idx = BASE32_ALPHABET.indexOf(ch);
+    if (idx === -1) return null;
+    bits += idx.toString(2).padStart(5, '0');
+  }
+  const bytes = [];
+  for (let i = 0; i + 8 <= bits.length; i += 8) {
+    bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  }
+  return Buffer.from(bytes);
+};
+
+const computeTotpCode = (secretBuf, counter) => {
+  const counterBuf = Buffer.alloc(8);
+  counterBuf.writeBigUInt64BE(BigInt(counter));
+  const hmac = crypto.createHmac('sha1', secretBuf).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binary =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(binary % 1000000).padStart(6, '0');
+};
+
+const verifyTotpToken = (secret, token) => {
+  const code = String(token || '').trim();
+  if (!/^\d{6}$/.test(code)) return false;
+  const secretBuf = decodeBase32(secret) || Buffer.from(String(secret), 'hex');
+  if (!secretBuf || secretBuf.length === 0) return false;
+  const step = Math.floor(Date.now() / 1000 / 30);
+  for (let delta = -1; delta <= 1; delta++) {
+    if (computeTotpCode(secretBuf, step + delta) === code) {
+      return true;
+    }
+  }
+  return false;
+};
+
 /**
  * Generate 2FA TOTP Secret & QR code setup URL for Google Authenticator.
  */
@@ -253,8 +264,7 @@ const generate2FASecret = async (userId) => {
   const user = await User.findById(userId);
   if (!user) throw createError('User not found', 404);
 
-  // Generate random 32-character base32 secret
-  const secret = crypto.randomBytes(20).toString('hex');
+  const secret = generateBase32Secret(32);
   const otpauthUrl = `otpauth://totp/CodeSphere:${encodeURIComponent(user.email)}?secret=${secret}&issuer=CodeSphere`;
 
   user.twoFactorSecret = secret;
@@ -275,15 +285,14 @@ const verifyAndEnable2FA = async (userId, token) => {
   if (!user) throw createError('User not found', 404);
   if (!user.twoFactorSecret) throw createError('2FA setup has not been initialized', 400);
 
-  // Validate 6-digit numeric token
-  if (!token || token.length !== 6 || isNaN(token)) {
-    throw createError('Invalid 6-digit 2FA verification token', 400);
+  if (!verifyTotpToken(user.twoFactorSecret, token)) {
+    throw createError('Invalid or expired 6-digit 2FA verification code', 400);
   }
 
   user.twoFactorEnabled = true;
   await user.save();
 
-  return { message: 'Two-Factor Authentication (2FA) successfully enabled on your account.' };
+  return { twoFactorEnabled: true, message: 'Two-Factor Authentication (2FA) successfully enabled on your account.' };
 };
 
 // ─── Password Reset & SMTP Email Verification ─────────────────────────────────
@@ -348,6 +357,67 @@ const isTokenRevoked = async (token) => {
   return !!inCache;
 };
 
+const changePassword = async (userId, currentPassword, newPassword) => {
+  if (!currentPassword || !newPassword) {
+    throw createError('Current password and new password are required', 400);
+  }
+  if (String(newPassword).trim().length < 6) {
+    throw createError('New password must be at least 6 characters', 400);
+  }
+
+  const user = await User.findById(userId).select('+password');
+  if (!user) throw createError('User not found', 404);
+
+  const isMatch = await bcrypt.compare(String(currentPassword), user.password).catch(() => false);
+  if (!isMatch) throw createError('Current password is incorrect', 400);
+
+  user.password = await bcrypt.hash(String(newPassword).trim(), 12);
+  await user.save();
+  return { message: 'Password updated successfully' };
+};
+
+const resendVerification = async (userId) => {
+  const user = await User.findById(userId);
+  if (!user) throw createError('User not found', 404);
+  if (user.isVerified) return { message: 'Email is already verified', alreadyVerified: true };
+
+  const code = String(crypto.randomInt(100000, 999999));
+  user.emailVerificationToken = crypto.createHash('sha256').update(code).digest('hex');
+  await user.save();
+  return { message: 'Verification code generated', code };
+};
+
+const verifyEmailCode = async (userId, code) => {
+  const cleanCode = String(code || '').trim();
+  if (!/^\d{6}$/.test(cleanCode)) {
+    throw createError('Please enter a valid 6-digit verification code', 400);
+  }
+  const user = await User.findById(userId).select('+emailVerificationToken');
+  if (!user) throw createError('User not found', 404);
+  if (user.isVerified) return { message: 'Email already verified', user: sanitizeUser(user) };
+
+  const hashed = crypto.createHash('sha256').update(cleanCode).digest('hex');
+  if (!user.emailVerificationToken || user.emailVerificationToken !== hashed) {
+    throw createError('Invalid verification code', 400);
+  }
+  user.isVerified = true;
+  user.emailVerificationToken = undefined;
+  await user.save();
+  return { message: 'Email verified successfully', user: sanitizeUser(user) };
+};
+
+const deactivateAccount = async (userId) => {
+  const user = await User.findByIdAndUpdate(userId, { isActive: false }, { new: true });
+  if (!user) throw createError('User not found', 404);
+  return { message: 'Account deactivated successfully' };
+};
+
+const deleteAccount = async (userId) => {
+  const user = await User.findByIdAndDelete(userId);
+  if (!user) throw createError('User not found', 404);
+  return { message: 'Account deleted permanently' };
+};
+
 module.exports = {
   register,
   login,
@@ -358,6 +428,11 @@ module.exports = {
   verifyAndEnable2FA,
   requestPasswordReset,
   resetPasswordWithToken,
+  changePassword,
+  resendVerification,
+  verifyEmailCode,
+  deactivateAccount,
+  deleteAccount,
   revokeToken,
   isTokenRevoked,
 };

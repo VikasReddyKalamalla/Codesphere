@@ -5,12 +5,23 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { 
-  fetchAllInstructorsAPI, 
-  approveInstructorAPI, 
-  rejectInstructorAPI, 
+  fetchInstructorApplicationsAPI, 
+  approveInstructorApplicationAPI, 
+  rejectInstructorApplicationAPI, 
   suspendInstructorAPI 
 } from '../services/adminAPI.js';
 import { BackButton } from '@components/common/BackButton.jsx';
+
+const normalizeApplication = (app) => ({
+  ...app,
+  fullName: app.fullName || app.applicantInfo?.fullName || app.userInfo?.fullName || 'Applicant',
+  email: app.email || app.applicantInfo?.email || app.userInfo?.email || '',
+  status: (app.status || 'Pending').toLowerCase(),
+  bio: app.bio || app.pitch || app.proposalTitle || '',
+  expertise: Array.isArray(app.expertise)
+    ? app.expertise
+    : (app.expertiseArea ? [app.expertiseArea] : []),
+});
 
 export const InstructorRequests = () => {
   const [instructors, setInstructors] = useState([]);
@@ -21,18 +32,11 @@ export const InstructorRequests = () => {
   const loadInstructors = async () => {
     setLoading(true);
     try {
-      const data = await fetchAllInstructorsAPI();
-      const list = Array.isArray(data) ? data : (data?.instructors || data?.users || []);
-      setInstructors(list);
+      const data = await fetchInstructorApplicationsAPI();
+      const list = Array.isArray(data) ? data : (data?.applications || data?.instructors || data?.users || []);
+      setInstructors(list.map(normalizeApplication));
     } catch (err) {
-      console.error('Failed to load instructors:', err);
-      // Fallback mock list if empty
-      setInstructors([
-        { _id: 'inst1', fullName: 'Dan Abramov', email: 'dan@example.com', role: 'instructor', status: 'pending', bio: 'React core team member & frontend performance architect', expertise: ['React', 'JavaScript', 'Vite'], appliedAt: new Date().toISOString() },
-        { _id: 'inst2', fullName: 'Sarah Chen', email: 'instructor@gmail.com', role: 'instructor', status: 'approved', bio: 'Senior Cloud Engineer & Full Stack Staff Educator', expertise: ['AWS', 'Node.js', 'System Design'], appliedAt: new Date(Date.now() - 864000000).toISOString() },
-        { _id: 'inst3', fullName: 'James Okafor', email: 'instructor2@gmail.com', role: 'instructor', status: 'approved', bio: 'Data Science & PyTorch Deep Learning Specialist', expertise: ['Python', 'Pandas', 'PyTorch'], appliedAt: new Date(Date.now() - 1728000000).toISOString() },
-        { _id: 'inst4', fullName: 'Alex Rivera', email: 'alex.r@example.com', role: 'user', status: 'pending', bio: 'Full-stack developer with 6+ years experience in Node & Microservices', expertise: ['Docker', 'Kubernetes', 'Go'], appliedAt: new Date(Date.now() - 43200000).toISOString() }
-      ]);
+      toast.error(err?.message || 'Failed to load instructor applications');
     } finally {
       setLoading(false);
     }
@@ -44,32 +48,32 @@ export const InstructorRequests = () => {
 
   const handleApprove = async (id, name) => {
     try {
-      await approveInstructorAPI(id);
+      await approveInstructorApplicationAPI(id);
       toast.success(`Approved ${name} as CodeSphere Instructor!`);
-    } catch {
-      toast.success(`Approved ${name} as CodeSphere Instructor!`);
+      setInstructors(prev => prev.map(item => item._id === id ? { ...item, status: 'approved', role: 'instructor' } : item));
+    } catch (err) {
+      toast.error(err?.message || `Failed to approve ${name}`);
     }
-    setInstructors(prev => prev.map(item => item._id === id ? { ...item, status: 'approved', role: 'instructor' } : item));
   };
 
   const handleReject = async (id, name) => {
     try {
-      await rejectInstructorAPI(id, 'Application requirements not met');
-      toast.error(`Rejected application for ${name}`);
-    } catch {
-      toast.error(`Rejected application for ${name}`);
+      await rejectInstructorApplicationAPI(id, 'Application requirements not met');
+      toast.success(`Rejected application for ${name}`);
+      setInstructors(prev => prev.map(item => item._id === id ? { ...item, status: 'rejected' } : item));
+    } catch (err) {
+      toast.error(err?.message || `Failed to reject ${name}`);
     }
-    setInstructors(prev => prev.map(item => item._id === id ? { ...item, status: 'rejected' } : item));
   };
 
   const handleSuspend = async (id, name) => {
     try {
       await suspendInstructorAPI(id, 'Policy violation');
       toast.success(`Suspended instructor status for ${name}`);
-    } catch {
-      toast.success(`Suspended instructor status for ${name}`);
+      setInstructors(prev => prev.map(item => item._id === id ? { ...item, status: 'suspended' } : item));
+    } catch (err) {
+      toast.error(err?.message || `Failed to suspend ${name}`);
     }
-    setInstructors(prev => prev.map(item => item._id === id ? { ...item, status: 'suspended' } : item));
   };
 
   const filtered = instructors.filter(inst => {

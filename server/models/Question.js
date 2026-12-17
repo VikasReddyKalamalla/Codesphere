@@ -25,7 +25,7 @@ const questionSchema = new mongoose.Schema(
     questionType: {
       type:    String,
       enum:    {
-        values:  ['mcq', 'true_false', 'fill_blank', 'short_answer', 'long_answer', 'coding', 'system_design'],
+        values:  ['mcq', 'true_false', 'fill_blank', 'short_answer', 'long_answer', 'coding', 'system_design', 'image', 'essay'],
         message: '{VALUE} is not a valid question type',
       },
       default: 'mcq',

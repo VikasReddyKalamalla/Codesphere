@@ -29,11 +29,22 @@ const createCategory = async (body) => {
   return ResourceCategory.create(body);
 };
 
+const makeSlug = (name) =>
+  String(name || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+
 // ─── UPDATE ───────────────────────────────────────────────────────────────────
 const updateCategory = async (id, body) => {
   const cat = await ResourceCategory.findById(id);
   if (!cat) throw createError('Category not found', 404);
-  return ResourceCategory.findByIdAndUpdate(id, body, { new: true, runValidators: true });
+  const updates = { ...body };
+  if (updates.name) {
+    updates.slug = makeSlug(updates.name);
+  }
+  return ResourceCategory.findByIdAndUpdate(id, updates, { new: true, runValidators: true });
 };
 
 // ─── DELETE ───────────────────────────────────────────────────────────────────
@@ -59,10 +70,11 @@ const seedCategories = async () => {
   ];
 
   for (const cat of defaults) {
+    const slug = makeSlug(cat.name);
     await ResourceCategory.findOneAndUpdate(
       { name: cat.name },
-      cat,
-      { upsert: true, new: true }
+      { ...cat, slug },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
     );
   }
 };

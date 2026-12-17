@@ -16,8 +16,12 @@ import {
   fetchTestsThunk,
   fetchLeaderboardThunk,
   fetchContestsThunk,
-  createTestThunk
+  createTestThunk,
+  fetchTestBookmarksThunk,
+  toggleTestBookmarkThunk
 } from '../redux/testThunk.js';
+import { fetchMyTestAttemptsAPI } from '../services/testAPI.js';
+import toast from 'react-hot-toast';
 
 import {
   selectFilteredTests,
@@ -55,12 +59,25 @@ export const Tests = () => {
   const userBookmarks = useSelector(selectUserBookmarks);
 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [attempts, setAttempts] = useState([]);
 
   useEffect(() => {
     dispatch(fetchTestsThunk());
     dispatch(fetchLeaderboardThunk());
     dispatch(fetchContestsThunk());
+    dispatch(fetchTestBookmarksThunk());
   }, [dispatch]);
+
+  useEffect(() => {
+    if (activeTab === 'attempts') {
+      fetchMyTestAttemptsAPI()
+        .then((res) => {
+          const list = res?.data?.attempts || res?.attempts || res?.data || [];
+          setAttempts(Array.isArray(list) ? list : []);
+        })
+        .catch(() => {});
+    }
+  }, [activeTab]);
 
   const handleSelectTest = (test) => {
     dispatch(setSelectedTest(test));
@@ -68,12 +85,16 @@ export const Tests = () => {
     navigate(`/tests/${test._id || test.id}`);
   };
 
-  const handleBookmark = (test) => {
-    dispatch(toggleTestBookmark(test._id || test.id));
+  const handleBookmark = async (test) => {
+    try {
+      await dispatch(toggleTestBookmarkThunk(test._id || test.id));
+    } catch (err) {
+      toast.error(err?.message || 'Failed to update bookmark');
+    }
   };
 
-  const handleCreateSubmit = (newTestData) => {
-    dispatch(createTestThunk(newTestData));
+  const handleCreateSubmit = async (newTestData) => {
+    await dispatch(createTestThunk(newTestData));
   };
 
   const currentUser = useSelector((state) => state.auth?.user);
@@ -161,7 +182,7 @@ export const Tests = () => {
           </div>
 
           {/* Live Contests Rail */}
-          {activeTab === 'explore' && contests.length > 0 && !searchQuery && (
+          {(activeTab === 'explore' || activeTab === 'contests') && contests.length > 0 && !searchQuery && (
             <div className="flex flex-col gap-3">
               <div className="flex items-center gap-2 text-xs font-extrabold text-[#04AA6D] dark:text-emerald-400 uppercase tracking-wider font-mono">
                 <Flame className="w-4 h-4" />
@@ -185,7 +206,7 @@ export const Tests = () => {
                     <div className="flex justify-between items-center text-[10px] text-slate-400 font-mono pt-2 border-t border-slate-800">
                       <span>{c.participants} Participants</span>
                       <button
-                        onClick={() => navigate('/tests')}
+                        onClick={() => navigate(`/tests/${c.id}`)}
                         className="px-3.5 py-1.5 rounded-xl bg-[#04AA6D] hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-1 cursor-pointer"
                       >
                         Enter Contest
@@ -198,33 +219,82 @@ export const Tests = () => {
             </div>
           )}
 
-          {/* Test Grid - Spacious 3 Column Layout */}
-          {filteredTests.length === 0 ? (
-            <div className="p-12 text-center bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-900 rounded-3xl flex flex-col items-center gap-3">
-              <Trophy className="w-12 h-12 text-slate-400 dark:text-slate-600" />
-              <h3 className="font-extrabold text-slate-800 dark:text-slate-200">No assessments matched your search filters</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">Try adjusting your topic or difficulty filter.</p>
-              <button
-                onClick={() => dispatch(resetTestFilters())}
-                className="mt-2 px-5 py-2.5 bg-[#04AA6D] hover:bg-emerald-600 text-white font-bold text-xs rounded-xl cursor-pointer shadow-sm"
-              >
-                Reset Filters
-              </button>
+          {/* Tab-specific views */}
+          {activeTab === 'attempts' ? (
+            <div className="flex flex-col gap-3">
+              {attempts.length === 0 ? (
+                <div className="p-10 text-center bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-900 rounded-3xl">
+                  <p className="text-sm font-bold text-slate-600 dark:text-slate-300">No assessment attempts recorded yet.</p>
+                </div>
+              ) : (
+                attempts.map((att) => (
+                  <div
+                    key={att._id}
+                    onClick={() => navigate(`/tests/${att.testId?._id || att.testId}/results/${att._id}`)}
+                    className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between cursor-pointer hover:border-[#04AA6D]"
+                  >
+                    <div>
+                      <h4 className="font-bold text-sm text-slate-900 dark:text-white">{att.testId?.title || 'Assessment Attempt'}</h4>
+                      <p className="text-xs text-slate-500 font-mono mt-0.5">
+                        Status: {att.status} · Score: {att.totalScore ?? 0} ({att.percentage ?? 0}%)
+                      </p>
+                    </div>
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${att.passed ? 'bg-emerald-500/15 text-emerald-500' : 'bg-rose-500/15 text-rose-500'}`}>
+                      {att.passed ? 'Passed' : 'Completed'}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredTests.map((test) => (
-                <TestCard
-                  key={test._id || test.id}
-                  test={test}
-                  isBookmarked={userBookmarks.includes(test._id || test.id)}
-                  onSelect={handleSelectTest}
-                  onBookmark={handleBookmark}
-                  onStart={handleSelectTest}
-                />
+          ) : activeTab === 'leaderboard' ? (
+            <div className="flex flex-col gap-2">
+              {leaderboard.map((entry) => (
+                <div key={entry.rank} className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <span className="font-mono font-black text-sm text-[#04AA6D]">#{entry.rank}</span>
+                    <span className="font-bold text-sm text-slate-900 dark:text-white">{entry.name}</span>
+                  </div>
+                  <span className="font-mono text-xs text-slate-500">{entry.xp} · {entry.score}%</span>
+                </div>
               ))}
             </div>
-          )}
+          ) : (() => {
+            const visibleTests =
+              activeTab === 'bookmarks'
+                ? filteredTests.filter((t) => userBookmarks.includes(String(t._id || t.id)))
+                : activeTab === 'practice'
+                ? filteredTests.filter((t) => !t.isContest)
+                : activeTab === 'contests'
+                ? filteredTests.filter((t) => t.isContest)
+                : filteredTests;
+
+            return visibleTests.length === 0 ? (
+              <div className="p-12 text-center bg-slate-50 dark:bg-slate-950/40 border border-slate-200 dark:border-slate-900 rounded-3xl flex flex-col items-center gap-3">
+                <Trophy className="w-12 h-12 text-slate-400 dark:text-slate-600" />
+                <h3 className="font-extrabold text-slate-800 dark:text-slate-200">No assessments matched your search filters</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">Try adjusting your topic or difficulty filter.</p>
+                <button
+                  onClick={() => dispatch(resetTestFilters())}
+                  className="mt-2 px-5 py-2.5 bg-[#04AA6D] hover:bg-emerald-600 text-white font-bold text-xs rounded-xl cursor-pointer shadow-sm"
+                >
+                  Reset Filters
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {visibleTests.map((test) => (
+                  <TestCard
+                    key={test._id || test.id}
+                    test={test}
+                    isBookmarked={userBookmarks.includes(String(test._id || test.id))}
+                    onSelect={handleSelectTest}
+                    onBookmark={handleBookmark}
+                    onStart={handleSelectTest}
+                  />
+                ))}
+              </div>
+            );
+          })()}
         </div>
       </div>
 

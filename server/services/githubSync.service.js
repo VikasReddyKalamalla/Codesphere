@@ -37,6 +37,8 @@ const parseGitHubUrl = (urlStr) => {
 /**
  * Import public GitHub repository into a workspace
  */
+const { assertWorkspaceMember } = require('../utils/workspaceAccess');
+
 const importGitHubRepository = async (workspaceId, repoUrlInput, userId) => {
   const parsed = parseGitHubUrl(repoUrlInput);
   if (!parsed) {
@@ -46,6 +48,7 @@ const importGitHubRepository = async (workspaceId, repoUrlInput, userId) => {
   const { owner, repo } = parsed;
   const canonicalRepoUrl = `https://github.com/${owner}/${repo}`;
 
+  await assertWorkspaceMember(workspaceId, userId);
   const workspace = await Workspace.findById(workspaceId);
   if (!workspace) {
     throw createError('Workspace not found', 404);
@@ -89,8 +92,8 @@ const importGitHubRepository = async (workspaceId, repoUrlInput, userId) => {
         content = `// Imported from GitHub ${item.name}\n// ${item.html_url}`;
       }
 
-      // Upsert in WorkspaceFile DB
-      let fileDoc = await WorkspaceFile.findOne({ workspaceId, name: item.name });
+      // Upsert in WorkspaceFile DB by (workspaceId, path)
+      let fileDoc = await WorkspaceFile.findOne({ workspaceId, path: item.name });
       if (fileDoc) {
         fileDoc.content = content;
         await fileDoc.save();
@@ -148,6 +151,7 @@ const importGitHubRepository = async (workspaceId, repoUrlInput, userId) => {
  * Sync / Push workspace state to GitHub
  */
 const syncGitHubRepository = async (workspaceId, repoUrlInput, commitMessage, userId) => {
+  await assertWorkspaceMember(workspaceId, userId);
   const workspace = await Workspace.findById(workspaceId);
   if (!workspace) {
     throw createError('Workspace not found', 404);

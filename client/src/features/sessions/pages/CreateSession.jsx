@@ -44,6 +44,8 @@ export const CreateSession = () => {
       endTime: end.toISOString(),
       maxCapacity: Number(maxCapacity),
       isPremium,
+      isPublished: true,
+      status: 'upcoming',
       tags: tags.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean),
       language,
     };

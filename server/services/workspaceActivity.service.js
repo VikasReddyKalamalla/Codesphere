@@ -1,5 +1,6 @@
 const WorkspaceActivity = require('../models/WorkspaceActivity');
 const { getPagination }  = require('../utils/pagination');
+const { assertWorkspaceMember } = require('../utils/workspaceAccess');
 
 const createError = (message, statusCode) => {
   const err = new Error(message);
@@ -17,7 +18,8 @@ const log = async (workspaceId, userId, activityType, description = '', entityTy
 };
 
 // ─── GET ACTIVITIES FOR WORKSPACE ────────────────────────────────────────────
-const getActivities = async (workspaceId, { page = 1, limit = 20 }) => {
+const getActivities = async (workspaceId, { page = 1, limit = 20 }, userId = null) => {
+  await assertWorkspaceMember(workspaceId, userId, { allowPublicRead: true });
   const total = await WorkspaceActivity.countDocuments({ workspaceId });
   const { skip, ...meta } = getPagination(page, limit, total);
 

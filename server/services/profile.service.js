@@ -4,7 +4,7 @@ const { getUserContributions } = require('./activity.service');
 
 const getProfile = async (userId) => {
   const user = await User.findById(userId).select('-password').populate('learningPaths', 'title');
-  if (!user) return null;
+  if (!user) throw Object.assign(new Error('User not found'), { statusCode: 404 });
 
   const contributionsData = await getUserContributions(user._id);
 
@@ -17,10 +17,18 @@ const getProfile = async (userId) => {
   };
 };
 
-const updateProfile = async (userId, data) => {
-  // Prevent updating sensitive fields
-  const { password, role, email, ...safe } = data;
-  return User.findByIdAndUpdate(userId, safe, { new: true }).select('-password');
+const ALLOWED_PROFILE_FIELDS = ['fullName', 'username', 'phone', 'bio', 'avatar', 'website', 'location', 'skills'];
+
+const updateProfile = async (userId, data = {}) => {
+  const safe = {};
+  for (const field of ALLOWED_PROFILE_FIELDS) {
+    if (data[field] !== undefined) {
+      safe[field] = data[field];
+    }
+  }
+  const updated = await User.findByIdAndUpdate(userId, { $set: safe }, { new: true, runValidators: true }).select('-password');
+  if (!updated) throw Object.assign(new Error('User not found'), { statusCode: 404 });
+  return updated;
 };
 
 const uploadAvatar = async (userId, file) => {

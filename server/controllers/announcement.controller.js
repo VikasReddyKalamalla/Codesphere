@@ -59,7 +59,7 @@ const togglePinAnnouncement = async (req, res) => {
 };
 
 const likeAnnouncement = async (req, res) => {
-  const announcement = await announcementService.likeAnnouncement(req.params.id);
+  const announcement = await announcementService.likeAnnouncement(req.params.id, req.user._id);
   res.status(200).json({
     success: true,
     announcement,
@@ -67,7 +67,7 @@ const likeAnnouncement = async (req, res) => {
 };
 
 const repostAnnouncement = async (req, res) => {
-  const announcement = await announcementService.repostAnnouncement(req.params.id);
+  const announcement = await announcementService.repostAnnouncement(req.params.id, req.user._id);
   res.status(200).json({
     success: true,
     announcement,

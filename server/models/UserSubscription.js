@@ -15,9 +15,11 @@ const userSubscriptionSchema = new mongoose.Schema(
     },
     planName: {
       type:    String,
-      enum:    ['free', 'student_pro', 'professional', 'team', 'enterprise', 'university', 'corporate', 'lifetime', 'standard', 'premium'],
+      trim:    true,
+      lowercase: true,
       default: 'free',
     },
+    stripeSubscriptionId: { type: String, default: '', index: true },
 
     // ─── Billing ──────────────────────────────────────────────────────────────
     billingCycle: {
@@ -40,7 +42,7 @@ const userSubscriptionSchema = new mongoose.Schema(
     // ─── Status ───────────────────────────────────────────────────────────────
     status: {
       type:    String,
-      enum:    ['active', 'inactive', 'paused', 'cancelled', 'expired', 'trial'],
+      enum:    ['active', 'inactive', 'paused', 'cancelled', 'expired', 'trial', 'past_due'],
       default: 'active',
     },
     paymentStatus: {

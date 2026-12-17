@@ -56,8 +56,8 @@ const initialState = {
       hideProjects: false,
       messagePermission: 'everyone',
       followPermission: 'everyone',
-      blockedUsers: [],
-      mutedUsers: [],
+      blockedUserIds: [],
+      mutedUserIds: [],
     },
     notifications: {
       emailNotifs: true,
@@ -213,6 +213,9 @@ const settingsSlice = createSlice({
     setSuccessMessage: (state, action) => {
       state.successMessage = action.payload;
     },
+    setError: (state, action) => {
+      state.error = action.payload;
+    },
     clearMessages: (state) => {
       state.error = null;
       state.successMessage = null;
@@ -232,6 +235,7 @@ export const {
   setLoading,
   setSaving,
   setSuccessMessage,
+  setError,
   clearMessages,
 } = settingsSlice.actions;
 

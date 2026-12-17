@@ -34,3 +34,23 @@ export const deleteTestAPI = async (id) => {
   const res = await apiClient.delete(`/tests/${id}`);
   return res.data;
 };
+
+export const addTestBookmarkAPI = async (id) => {
+  const res = await apiClient.post(`/tests/${id}/bookmark`);
+  return res.data;
+};
+
+export const removeTestBookmarkAPI = async (id) => {
+  const res = await apiClient.delete(`/tests/${id}/bookmark`);
+  return res.data;
+};
+
+export const fetchUserTestBookmarksAPI = async () => {
+  const res = await apiClient.get('/tests/my/bookmarks');
+  return res.data;
+};
+
+export const fetchMyTestAttemptsAPI = async () => {
+  const res = await apiClient.get('/tests/my/attempts');
+  return res.data;
+};

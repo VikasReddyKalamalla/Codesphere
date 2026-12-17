@@ -41,7 +41,7 @@ export const fetchContentEventsAPI = async (params = {}) => {
 };
 
 export const fetchContentSandboxAPI = async (params = {}) => {
-  const res = await apiClient.get('/admin/content/sandbox', { params });
+  const res = await apiClient.get('/admin/content/sandbox-projects', { params });
   return res.data?.data || [];
 };
 
@@ -64,7 +64,7 @@ export const suspendInstructorAPI = async (id, adminRemarks = '') => {
 };
 
 export const fetchSystemHealthAPI = async () => {
-  const res = await apiClient.get('/admin/health');
+  const res = await apiClient.get('/admin/system-health');
   return res.data?.data || res.data;
 };
 
@@ -78,14 +78,14 @@ export const approveModerationItemAPI = async (id) => {
   return res.data?.data || res.data;
 };
 
-export const rejectModerationItemAPI = async (id) => {
-  const res = await apiClient.put(`/admin/moderation/${id}/reject`);
+export const rejectModerationItemAPI = async (id, reason = '') => {
+  const res = await apiClient.put(`/admin/moderation/${id}/reject`, { adminNotes: reason, reason });
   return res.data?.data || res.data;
 };
 
 
 export const fetchContentSessionsAPI = async (params = {}) => {
-  const res = await apiClient.get('/admin/content/sessions', { params });
+  const res = await apiClient.get('/admin/content/live-sessions', { params });
   return res.data?.data || [];
 };
 

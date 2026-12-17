@@ -39,7 +39,7 @@ const archiveTest      = asyncHandler(async (req, res) => {
 });
 
 const getTestAnalytics = asyncHandler(async (req, res) => successResponse(res, 200, 'Test analytics fetched successfully', await testService.getTestAnalytics(req.params.id, req.user._id, req.user.role)));
-const getLeaderboard    = asyncHandler(async (req, res) => successResponse(res, 200, 'Leaderboard fetched successfully', await testService.getLeaderboard()));
+const getLeaderboard    = asyncHandler(async (req, res) => successResponse(res, 200, 'Leaderboard fetched successfully', await testService.getLeaderboard(req.query)));
 const getContests       = asyncHandler(async (req, res) => successResponse(res, 200, 'Contests fetched successfully', await testService.getContests()));
 const submitTestAttempt = asyncHandler(async (req, res) => successResponse(res, 200, 'Test submitted successfully', await testService.submitTestAttempt(req.params.id, req.user._id, req.body)));
 const generateAssessmentCertificate = asyncHandler(async (req, res) => successResponse(res, 200, 'Assessment certificate generated', await testService.generateAssessmentCertificate(req.params.id, req.user._id)));

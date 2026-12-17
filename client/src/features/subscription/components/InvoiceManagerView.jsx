@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Receipt, Download, Eye, FileText, CheckCircle2, Printer, X } from 'lucide-react';
 import { selectInvoices } from '../redux';
+import { downloadInvoicePdfAPI } from '../services/subscriptionAPI';
 
 export const InvoiceManagerView = () => {
   const invoices = useSelector(selectInvoices);
@@ -145,12 +146,23 @@ export const InvoiceManagerView = () => {
                 <Printer className="w-4 h-4" /> Print
               </button>
               <button
-                onClick={() => {
-                  const token = localStorage.getItem('codesphere_token');
-                  if (selectedInvoice?._id) {
-                    window.open(`/api/payments/invoices/${selectedInvoice._id}/download?token=${token}`, '_blank');
-                  } else {
-                    alert('Generating downloadable PDF tax invoice...');
+                onClick={async () => {
+                  if (!selectedInvoice?._id) {
+                    window.print();
+                    return;
+                  }
+                  try {
+                    const blobData = await downloadInvoicePdfAPI(selectedInvoice._id);
+                    const url = window.URL.createObjectURL(new Blob([blobData], { type: 'application/pdf' }));
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.setAttribute('download', `Invoice-${selectedInvoice.invoiceNumber || selectedInvoice._id}.pdf`);
+                    document.body.appendChild(link);
+                    link.click();
+                    link.remove();
+                    window.URL.revokeObjectURL(url);
+                  } catch (err) {
+                    alert(err?.message || 'Failed to download invoice PDF');
                   }
                 }}
                 className="px-4 py-2 bg-[#04AA6D] hover:bg-[#03935e] text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-emerald-500/20 cursor-pointer"

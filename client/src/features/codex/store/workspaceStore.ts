@@ -188,9 +188,23 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
 
     renameFile: (fileId, newName) => {
       set((state) => {
-        const updated = state.files.map((f) =>
-          f.id === fileId ? { ...f, name: newName, path: newName } : f
-        );
+        const target = state.files.find((f) => f.id === fileId);
+        if (!target) return {};
+        const oldPath = target.path || target.name;
+        const slashIdx = oldPath.lastIndexOf('/');
+        const parentDir = slashIdx > -1 ? oldPath.slice(0, slashIdx) : '';
+        const nextPath = parentDir ? `${parentDir}/${newName}` : newName;
+        const isDir = target.type === 'folder' || target.isFolder;
+
+        const updated = state.files.map((f) => {
+          if (f.id === fileId) {
+            return { ...f, name: newName, path: nextPath };
+          }
+          if (isDir && f.path && f.path.startsWith(`${oldPath}/`)) {
+            return { ...f, path: `${nextPath}${f.path.slice(oldPath.length)}` };
+          }
+          return f;
+        });
         try {
           localStorage.setItem('codesphere_codex_user_files', JSON.stringify(updated));
         } catch {}
@@ -259,7 +273,9 @@ export const useWorkspaceStore = create<WorkspaceStore>((set, get) => {
       }
 
       try {
-        const saved = localStorage.getItem(`codesphere_ws_files_${name}`);
+        const saved =
+          localStorage.getItem(`codesphere_ws_${name}_files`) ||
+          localStorage.getItem(`codesphere_ws_files_${name}`);
         if (saved) {
           const parsed = JSON.parse(saved);
           if (Array.isArray(parsed) && parsed.length > 0) {

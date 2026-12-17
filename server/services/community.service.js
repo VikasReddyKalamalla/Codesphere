@@ -1,5 +1,9 @@
 const Community = require('../models/Community');
 const Post      = require('../models/Post');
+const Comment   = require('../models/Comment');
+const Channel   = require('../models/Channel');
+const CommunityInvite = require('../models/CommunityInvite');
+const Message   = require('../models/Message');
 const { getPagination } = require('../utils/pagination');
 
 const createError = (message, statusCode) => {
@@ -27,8 +31,13 @@ const getAllCommunities = async (query) => {
   if (category)    filter.category   = category;
   if (visibility)  filter.visibility = visibility;
   if (search)      filter.$text = { $search: search };
-  if (joinedBy)    filter.members    = joinedBy;
-  if (notJoinedBy) filter.members    = { $ne: notJoinedBy };
+  if (joinedBy && notJoinedBy) {
+    filter.$and = [{ members: joinedBy }, { members: { $ne: notJoinedBy } }];
+  } else if (joinedBy) {
+    filter.members = joinedBy;
+  } else if (notJoinedBy) {
+    filter.members = { $ne: notJoinedBy };
+  }
 
   const total = await Community.countDocuments(filter);
   const { skip, ...meta } = getPagination(page, limit, total);
@@ -95,10 +104,17 @@ const updateCommunity = async (id, body, userId, userRole) => {
     throw createError('You are not authorized to update this community', 403);
   }
 
-  // Prevent changing owner
-  delete body.owner;
+  // Allowlist safe updatable fields
+  const ALLOWED_COMMUNITY_FIELDS = [
+    'name', 'description', 'rules', 'tags', 'logo', 'banner',
+    'visibility', 'category', 'status', 'allowPosts', 'requireApproval',
+  ];
+  const updates = {};
+  for (const field of ALLOWED_COMMUNITY_FIELDS) {
+    if (body[field] !== undefined) updates[field] = body[field];
+  }
 
-  return Community.findByIdAndUpdate(id, body, { new: true, runValidators: true });
+  return Community.findByIdAndUpdate(id, { $set: updates }, { new: true, runValidators: true });
 };
 
 // ─── DELETE ───────────────────────────────────────────────────────────────────
@@ -110,8 +126,17 @@ const deleteCommunity = async (id, userId, userRole) => {
     throw createError('Only the owner or admin can delete this community', 403);
   }
 
-  // Cascade delete all posts
-  await Post.deleteMany({ communityId: id });
+  const posts = await Post.find({ communityId: id }).select('_id').lean();
+  const postIds = posts.map((p) => p._id);
+
+  await Promise.all([
+    postIds.length > 0 ? Comment.deleteMany({ postId: { $in: postIds } }) : Promise.resolve(),
+    Post.deleteMany({ communityId: id }),
+    Channel.deleteMany({ community: id }),
+    CommunityInvite.deleteMany({ communityId: id }),
+    Message.deleteMany({ community: id }),
+  ]);
+
   await community.deleteOne();
 };
 

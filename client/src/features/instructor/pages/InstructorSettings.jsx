@@ -1,17 +1,45 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Settings, DollarSign, Bell, Shield, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { BackButton } from '@components/common/BackButton.jsx';
+import { fetchInstructorProfileAPI, updateInstructorProfileAPI } from '../services/instructorAPI.js';
 
 export const InstructorSettings = () => {
   const [payoutMethod, setPayoutMethod] = useState('UPI');
-  const [payoutDetail, setPayoutDetail] = useState('instructor@upi');
+  const [payoutDetail, setPayoutDetail] = useState('');
   const [autoMeeting, setAutoMeeting] = useState(true);
   const [notifySubmissions, setNotifySubmissions] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  const handleSave = (e) => {
+  useEffect(() => {
+    fetchInstructorProfileAPI()
+      .then((profile) => {
+        if (!profile) return;
+        if (profile.payoutMethod) setPayoutMethod(profile.payoutMethod);
+        if (profile.payoutDetail) setPayoutDetail(profile.payoutDetail);
+        if (profile.preferences) {
+          setAutoMeeting(profile.preferences.autoMeeting ?? true);
+          setNotifySubmissions(profile.preferences.notifySubmissions ?? true);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSave = async (e) => {
     e.preventDefault();
-    toast.success('Instructor preferences saved successfully!');
+    setSaving(true);
+    try {
+      await updateInstructorProfileAPI({
+        payoutMethod,
+        payoutDetail,
+        preferences: { autoMeeting, notifySubmissions },
+      });
+      toast.success('Instructor preferences saved successfully!');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to save instructor preferences');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (

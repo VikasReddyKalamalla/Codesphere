@@ -1,35 +1,37 @@
 import React, { useState } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Users, UserPlus, Mail } from 'lucide-react';
-import { selectOrganizationData } from '../redux';
+import { selectOrganizationData, setOrganizationData, loadSubscriptionDashboardThunk } from '../redux';
 import { inviteTeamMemberAPI } from '../services/subscriptionAPI';
 
 export const TeamManagementView = () => {
+  const dispatch = useDispatch();
   const orgData = useSelector(selectOrganizationData);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('member');
   const [loading, setLoading] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
 
-  const members = orgData?.members || [
-    { email: 'alex.smith@codesphere.dev', role: 'admin', joinedAt: new Date().toISOString() },
-    { email: 'dev.lead@codesphere.dev', role: 'member', joinedAt: new Date().toISOString() },
-    { email: 'sarah.c@codesphere.dev', role: 'member', joinedAt: new Date().toISOString() },
-  ];
+  const members = orgData?.members || [];
 
   const totalSeats = orgData?.totalSeats || 5;
-  const usedSeats = members.length;
+  const usedSeats = orgData?.usedSeats ?? members.length;
 
   const handleInvite = async (e) => {
     e.preventDefault();
     if (!inviteEmail) return;
     setLoading(true);
     try {
-      await inviteTeamMemberAPI({ email: inviteEmail, role: inviteRole });
+      const res = await inviteTeamMemberAPI({ email: inviteEmail, role: inviteRole });
+      if (res?.data && res.data.members) {
+        dispatch(setOrganizationData(res.data));
+      } else {
+        dispatch(loadSubscriptionDashboardThunk());
+      }
       setStatusMsg(`Invitation sent to ${inviteEmail}`);
       setInviteEmail('');
     } catch (err) {
-      setStatusMsg('Failed to invite member');
+      setStatusMsg(err?.response?.data?.message || err?.message || 'Failed to invite member');
     } finally {
       setLoading(false);
     }

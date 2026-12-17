@@ -1,32 +1,9 @@
 const WorkspaceChat = require('../models/WorkspaceChat');
-const WorkspaceMember = require('../models/WorkspaceMember');
 const asyncHandler = require('../utils/asyncHandler');
 const { successResponse } = require('../utils/apiResponse');
+const { assertWorkspaceMember } = require('../utils/workspaceAccess');
 
-const assertMember = async (workspaceId, userId) => {
-  if (!workspaceId) return { role: 'owner' };
-  try {
-    const Workspace = require('../models/Workspace');
-    const workspace = await Workspace.findById(workspaceId);
-    if (!workspace) return { role: 'owner', workspaceId, userId };
-    if (
-      workspace.visibility === 'public' ||
-      (workspace.owner && String(workspace.owner._id || workspace.owner) === String(userId)) ||
-      (workspace.ownerId && String(workspace.ownerId) === String(userId))
-    ) {
-      return { role: 'owner', workspaceId, userId };
-    }
-    const User = require('../models/User');
-    const u = userId ? await User.findById(userId).select('role') : null;
-    if (u?.role === 'admin') {
-      return { role: 'admin', workspaceId, userId };
-    }
-  } catch (err) {}
-
-  const member = await WorkspaceMember.findOne({ workspaceId, userId });
-  if (member) return member;
-  return { role: 'member', workspaceId, userId };
-};
+const assertMember = (workspaceId, userId) => assertWorkspaceMember(workspaceId, userId);
 
 // GET /api/workspaces/:id/chats
 const getChats = asyncHandler(async (req, res) => {
@@ -77,9 +54,10 @@ const searchChats = asyncHandler(async (req, res) => {
     return successResponse(res, 200, 'Search query is empty', { chats: [] });
   }
 
+  const escaped = String(query).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const chats = await WorkspaceChat.find({
     workspaceId,
-    content: new RegExp(query, 'i')
+    content: new RegExp(escaped, 'i')
   })
     .populate('sender', 'fullName username avatar')
     .sort({ createdAt: -1 })

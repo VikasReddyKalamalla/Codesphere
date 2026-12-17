@@ -20,6 +20,7 @@ const {
 } = require('../controllers/taskAttachment.controller');
 
 const { protect } = require('../middlewares/auth.middleware');
+const { uploadResource } = require('../middlewares/upload.middleware');
 
 // ─── Task CRUD ────────────────────────────────────────────────────────────────
 router.get   ('/my',  protect, getMyTasks);
@@ -34,6 +35,6 @@ router.post('/:id/comments', protect, addComment);
 
 // ─── Attachments (task-scoped) ────────────────────────────────────────────────
 router.get ('/:id/attachments', protect, getTaskAttachments);
-router.post('/:id/attachments', protect, uploadAttachment);
+router.post('/:id/attachments', protect, uploadResource.single('file'), uploadAttachment);
 
 module.exports = router;

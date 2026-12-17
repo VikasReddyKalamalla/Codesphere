@@ -245,16 +245,18 @@ export const LiveSession = () => {
       }
     });
 
-    // Load attendance metrics if host
-    if (isHost) {
-      loadAttendanceAnalytics();
-    }
-
     return () => {
       socket.emit('session:leave', { sessionId });
       socket.disconnect();
     };
-  }, [sessionId, dispatch, isHost]);
+  }, [sessionId, dispatch]);
+
+  // Load attendance metrics if host (without re-running check-in)
+  useEffect(() => {
+    if (isHost) {
+      loadAttendanceAnalytics();
+    }
+  }, [isHost, sessionId]);
 
   // Load local media streams for WebRTC
   useEffect(() => {

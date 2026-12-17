@@ -154,14 +154,32 @@ const getAnnouncementById = async (announcementId) => {
 /**
  * Update an announcement.
  */
-const updateAnnouncement = async (announcementId, data, userId) => {
+const ALLOWED_ANNOUNCEMENT_FIELDS = [
+  'title',
+  'message',
+  'category',
+  'priority',
+  'icon',
+  'mediaUrl',
+  'isPinned',
+  'targetAudience',
+];
+
+const updateAnnouncement = async (announcementId, data = {}, userId) => {
   const announcement = await AnnouncementNotification.findById(announcementId);
 
   if (!announcement) {
     throw createError('Announcement not found', 404);
   }
 
-  Object.assign(announcement, { ...data, updatedBy: userId });
+  const updates = {};
+  for (const field of ALLOWED_ANNOUNCEMENT_FIELDS) {
+    if (data[field] !== undefined) {
+      updates[field] = data[field];
+    }
+  }
+
+  Object.assign(announcement, updates, { updatedBy: userId });
   await announcement.save();
 
   const updated = await AnnouncementNotification.findById(announcementId)
@@ -194,14 +212,21 @@ const togglePinAnnouncement = async (announcementId) => {
 /**
  * Like an announcement.
  */
-const likeAnnouncement = async (announcementId) => {
+const likeAnnouncement = async (announcementId, userId) => {
   const announcement = await AnnouncementNotification.findById(announcementId);
 
   if (!announcement) {
     throw createError('Announcement not found', 404);
   }
 
-  announcement.likesCount = (announcement.likesCount || 0) + 1;
+  const uidStr = String(userId);
+  const alreadyLiked = (announcement.likedBy || []).some((id) => String(id) === uidStr);
+  if (alreadyLiked) {
+    announcement.likedBy = announcement.likedBy.filter((id) => String(id) !== uidStr);
+  } else {
+    announcement.likedBy = [...(announcement.likedBy || []), userId];
+  }
+  announcement.likesCount = announcement.likedBy.length;
   await announcement.save();
 
   const updated = await AnnouncementNotification.findById(announcementId)
@@ -212,16 +237,23 @@ const likeAnnouncement = async (announcementId) => {
 };
 
 /**
- * Repost an announcement.
+ * Repost an announcement (per-user toggle).
  */
-const repostAnnouncement = async (announcementId) => {
+const repostAnnouncement = async (announcementId, userId) => {
   const announcement = await AnnouncementNotification.findById(announcementId);
 
   if (!announcement) {
     throw createError('Announcement not found', 404);
   }
 
-  announcement.repostsCount = (announcement.repostsCount || 0) + 1;
+  const uidStr = String(userId);
+  const alreadyReposted = (announcement.repostedBy || []).some((id) => String(id) === uidStr);
+  if (alreadyReposted) {
+    announcement.repostedBy = announcement.repostedBy.filter((id) => String(id) !== uidStr);
+  } else {
+    announcement.repostedBy = [...(announcement.repostedBy || []), userId];
+  }
+  announcement.repostsCount = announcement.repostedBy.length;
   await announcement.save();
 
   const updated = await AnnouncementNotification.findById(announcementId)
@@ -232,13 +264,20 @@ const repostAnnouncement = async (announcementId) => {
 };
 
 /**
- * Delete an announcement.
+ * Delete an announcement and any spawned Notification / NotificationLog records.
  */
 const deleteAnnouncement = async (announcementId) => {
   const announcement = await AnnouncementNotification.findById(announcementId);
 
   if (!announcement) {
     throw createError('Announcement not found', 404);
+  }
+
+  if (Array.isArray(announcement.notificationIds) && announcement.notificationIds.length > 0) {
+    await Promise.all([
+      NotificationLog.deleteMany({ notification: { $in: announcement.notificationIds } }),
+      Notification.deleteMany({ _id: { $in: announcement.notificationIds } }),
+    ]);
   }
 
   await AnnouncementNotification.findByIdAndDelete(announcementId);

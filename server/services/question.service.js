@@ -28,9 +28,21 @@ const getTestQuestions = async (testId, userId, includeAnswers = false) => {
 };
 
 // ─── GET QUESTION BY ID ───────────────────────────────────────────────────────
-const getQuestionById = async (questionId) => {
-  const question = await Question.findById(questionId);
+const getQuestionById = async (questionId, userId, userRole) => {
+  const question = await Question.findById(questionId).lean();
   if (!question) throw createError('Question not found', 404);
+
+  let canViewAnswers = userRole === 'admin';
+  if (!canViewAnswers && userRole === 'instructor' && userId) {
+    const test = await Test.findById(question.testId).select('instructor').lean();
+    canViewAnswers = test?.instructor?.toString() === userId.toString();
+  }
+
+  if (!canViewAnswers) {
+    delete question.correctAnswer;
+    delete question.explanation;
+  }
+
   return question;
 };
 

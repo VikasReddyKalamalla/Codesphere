@@ -69,18 +69,26 @@ export const getSessionByIdThunk = (id) => async (dispatch) => {
 export const registerSessionThunk = (id) => async (dispatch) => {
   try {
     await api.registerForSessionAPI(id);
-    dispatch(getSessionByIdThunk(id));
+    await Promise.all([
+      dispatch(getSessionByIdThunk(id)),
+      dispatch(fetchMySessionsThunk()),
+    ]);
   } catch (err) {
     dispatch(fetchFailure(err.message));
+    throw err;
   }
 };
 
 export const cancelRegistrationThunk = (id) => async (dispatch) => {
   try {
     await api.cancelRegistrationAPI(id);
-    dispatch(getSessionByIdThunk(id));
+    await Promise.all([
+      dispatch(getSessionByIdThunk(id)),
+      dispatch(fetchMySessionsThunk()),
+    ]);
   } catch (err) {
     dispatch(fetchFailure(err.message));
+    throw err;
   }
 };
 

@@ -200,7 +200,7 @@ export const SandboxProject = () => {
   const [difficultyFilter, setDifficultyFilter] = useState('all');
   const [searchQuery, setSearchQuery]           = useState('');
   const [loading, setLoading]                   = useState(false);
-  const [vscodeUrl, setVscodeUrl]               = useState('http://localhost:8107/?folder=/home/coder');
+  const [activeWorkspaceMeta, setActiveWorkspaceMeta] = useState({ projectId: 'scratch', workspaceName: '' });
 
   // Session Manager Modal state (Start / End of Session flow)
   const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
@@ -382,6 +382,7 @@ export const SandboxProject = () => {
       }
 
       const targetUrl = payload.iframeUrl;
+      setActiveWorkspaceMeta({ projectId: probId, workspaceName: wsName });
       toast.success(`Opening VS Code Web Studio for "${wsName}"!`, {
         id: toastId,
         icon: '🚀',
@@ -415,11 +416,15 @@ export const SandboxProject = () => {
   // End Session handler -> cleans cloud container storage or pushes to GitHub
   const handleEndSession = async ({ pushToGit, repoUrl, terminateStorage }) => {
     setIsSessionModalOpen(false);
-    const activeId = selectedProblem?._id || 'scratch';
+    const activeId = selectedProblem?._id || activeWorkspaceMeta.projectId || 'scratch';
     if (terminateStorage) {
       const toastId = toast.loading('Terminating session and cleaning cloud storage...');
       try {
-        await terminateWorkspaceAPI(activeId, { pushToGit, repoUrl });
+        await terminateWorkspaceAPI(activeId, {
+          pushToGit,
+          repoUrl,
+          workspaceName: activeWorkspaceMeta.workspaceName || undefined,
+        });
         toast.success('Session terminated. Cloud storage cleared successfully.', { id: toastId });
       } catch {
         toast.dismiss(toastId);

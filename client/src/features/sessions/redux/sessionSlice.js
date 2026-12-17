@@ -76,7 +76,9 @@ const sessionSlice = createSlice({
         const exists = question.answers.some(a => a._id === answer._id);
         if (!exists) {
           question.answers.push(answer);
-          question.isAnswered = true;
+          if (answer?.isHostAnswer) {
+            question.isAnswered = true;
+          }
         }
       }
     },

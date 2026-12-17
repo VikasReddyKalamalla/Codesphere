@@ -1,7 +1,7 @@
 import apiClient from '@services/axios.js';
 
-export const fetchTemplatesAPI          = async ()         => (await apiClient.get('/sandbox/templates')).data;
-export const runCompileAPI              = async (payload)  => (await apiClient.post('/sandbox/run', payload)).data;
+export const fetchTemplatesAPI          = async (id)       => (await apiClient.get(id ? `/sandbox/${id}/templates` : '/templates')).data;
+export const runCompileAPI              = async (payload)  => (await apiClient.post('/execute/run', payload)).data;
 export const fetchSandboxProjectsAPI    = async ()         => (await apiClient.get('/sandbox')).data;
 export const fetchMySandboxProjectsAPI  = async ()         => (await apiClient.get('/sandbox/my')).data;
 export const fetchBookmarkedSandboxProjectsAPI = async ()  => (await apiClient.get('/sandbox/my/bookmarks')).data;

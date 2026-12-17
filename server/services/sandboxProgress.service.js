@@ -126,7 +126,7 @@ const updateProgress = async (projectId, userId, body) => {
         }
 
         // Mark as completed if all steps done
-        if (progress.completedSteps.length >= progress.totalSteps) {
+        if (progress.totalSteps > 0 && progress.completedSteps.length >= progress.totalSteps) {
           progress.status = 'completed';
           progress.completedAt = new Date();
 

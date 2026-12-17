@@ -46,7 +46,7 @@ const toggleBookmark = asyncHandler(async (req, res) => {
 
 // POST /api/posts/:id/pin
 const togglePin = asyncHandler(async (req, res) => {
-  const data = await postService.togglePin(req.params.id, req.user._id);
+  const data = await postService.togglePin(req.params.id, req.user._id, req.user.role);
   return successResponse(res, 200, 'Pin toggled successfully', data);
 });
 

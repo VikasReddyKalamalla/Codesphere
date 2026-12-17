@@ -1,6 +1,7 @@
 export const selectSessions = (state) => state.sessions;
 export const selectSessionItems = (state) => state.sessions?.items || [];
 export const selectRegisteredSessions = (state) => state.sessions?.registeredSessions || [];
+export const selectMySessions = selectRegisteredSessions;
 export const selectCertificates = (state) => state.sessions?.certificates || [];
 export const selectCurrentSession = (state) => state.sessions?.currentSession;
 export const selectSessionInteractivity = (state) => state.sessions?.currentSessionInteractivity || {};

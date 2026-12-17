@@ -23,7 +23,7 @@ const getAllWorkspaces = async (query) => {
     order  = 'desc',
   } = query;
 
-  const filter = { visibility: 'public' };
+  const filter = { visibility: visibility || 'public' };
 
   if (search)           filter.$text = { $search: search };
   if (status)           filter.status = status;
@@ -70,7 +70,7 @@ const getWorkspaceById = async (id, userId) => {
     try {
       const isMember = await WorkspaceMember.findOne({ workspaceId: id, userId });
       if (!isMember) {
-        await WorkspaceMember.create({ workspaceId: id, userId, role: 'member' });
+        await WorkspaceMember.create({ workspaceId: id, userId, role: 'viewer' });
         await Workspace.findByIdAndUpdate(id, { $inc: { memberCount: 1 } });
       }
     } catch (mErr) {
@@ -135,8 +135,38 @@ const deleteWorkspace = async (id, userId, userRole) => {
     throw createError('Only the workspace owner can delete this workspace', 403);
   }
 
-  // Cascade delete members
-  await WorkspaceMember.deleteMany({ workspaceId: id });
+  const fs = require('fs');
+  const path = require('path');
+  const WorkspaceFile = require('../models/WorkspaceFile');
+  const WorkspaceChat = require('../models/WorkspaceChat');
+  const WorkspaceActivity = require('../models/WorkspaceActivity');
+  const WorkspaceAnalytics = require('../models/WorkspaceAnalytics');
+  const WorkspaceInvite = require('../models/WorkspaceInvite');
+  const Task = require('../models/Task');
+  const TaskAttachment = require('../models/TaskAttachment');
+  const TaskComment = require('../models/TaskComment');
+  const Milestone = require('../models/Milestone');
+
+  const taskDocs = await Task.find({ workspaceId: id }).select('_id').lean();
+  const taskIds = taskDocs.map((t) => t._id);
+
+  await Promise.all([
+    WorkspaceMember.deleteMany({ workspaceId: id }),
+    WorkspaceFile.deleteMany({ workspaceId: id }),
+    WorkspaceChat.deleteMany({ workspaceId: id }),
+    WorkspaceActivity.deleteMany({ workspaceId: id }),
+    WorkspaceAnalytics.deleteMany({ workspaceId: id }),
+    WorkspaceInvite.deleteMany({ workspaceId: id }),
+    Milestone.deleteMany({ workspaceId: id }),
+    taskIds.length > 0 ? TaskComment.deleteMany({ taskId: { $in: taskIds } }) : Promise.resolve(),
+    taskIds.length > 0 ? TaskAttachment.deleteMany({ taskId: { $in: taskIds } }) : Promise.resolve(),
+    Task.deleteMany({ workspaceId: id }),
+  ]);
+
+  const diskDir = path.join(__dirname, '../uploads/workspaces', id.toString());
+  if (fs.existsSync(diskDir)) {
+    fs.rmSync(diskDir, { recursive: true, force: true });
+  }
 
   await workspace.deleteOne();
 };
@@ -169,7 +199,7 @@ const getMyWorkspaces = async (userId, query = {}) => {
   }
 
   const filter = userId
-    ? { $or: [{ owner: userId }, { _id: { $in: workspaceIds } }, { visibility: 'public' }] }
+    ? { $or: [{ owner: userId }, { _id: { $in: workspaceIds } }] }
     : { visibility: 'public' };
 
   if (status) filter.status = status;
@@ -222,6 +252,14 @@ const getWorkspaceStats = async (id, userId, userRole) => {
 const duplicateWorkspace = async (workspaceId, userId) => {
   const original = await Workspace.findById(workspaceId);
   if (!original) throw createError('Workspace not found', 404);
+
+  if (original.visibility === 'private') {
+    const isOwner = original.owner && String(original.owner) === String(userId);
+    const isMember = await WorkspaceMember.findOne({ workspaceId, userId });
+    if (!isOwner && !isMember) {
+      throw createError('You do not have access to duplicate this private workspace', 403);
+    }
+  }
 
   const copy = await Workspace.create({
     name: `${original.name} (Copy)`,
